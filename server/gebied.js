@@ -9,6 +9,7 @@ const verlies = (G, iso) => { let t = 0; for (const p in G.prov) if (PROV[p].l =
 const veroverd = (G, iso) => Object.keys(G.prov).filter(p => G.prov[p] === iso);
 const extraBbp = (G, iso) => { let t = 0; for (const p in G.prov) if (G.prov[p] === iso) t += G.landen[PROV[p].l].bbp * PROV[p].w * 0.6; return t; };
 function zoekProv(tekst, landen) { const q = ' ' + String(tekst || '').toLowerCase().replace(/[.,;:!?"“”()]/g, ' ') + ' '; let b = null, n = 0; for (const p of IDS) { if (PROV[p].ov || (landen && !landen.includes(PROV[p].l))) continue; const x = PROV[p].n.toLowerCase(); if (x.length > n && x.length > 2 && q.includes(' ' + x + ' ')) { b = p; n = x.length; } } return PROV[tekst] ? tekst : b; }
+const vijandVan = (w, k) => k === 'a' ? w.b : w.a;
 const zijde = (w, k) => k === 'a' ? [w.a, ...w.ha] : [w.b, ...w.hb]; const ander = k => k === 'a' ? 'b' : 'a';
 
 // Waar kan deze kant aanvallen? Eerst over land, anders met een landing.
@@ -22,12 +23,16 @@ const DUUR = { 1: 7, 2: 13, 3: 21 };
 function gevecht(G, w, zet, weerstand) {
   w.slag ??= []; w.wens ??= {}; w.schild ??= {}; const k = zet > 0 ? 'a' : 'b', vijand = k === 'a' ? w.b : w.a, n = echte(vijand).length, uit = []; let punten = Math.abs(zet) / 14 * 100 * n / DUUR[weerstand(vijand)];
   w.slag = w.slag.filter(s => zijde(w, ander(s.door)).includes(houder(G, s.p)) );
-  for (const s of w.slag) if (s.door !== k && punten > 0) { const x = Math.min(s.v, punten); s.v -= x; punten -= x; } w.slag = w.slag.filter(s => s.v > 1 || s.door === k);
+  for (const s of w.slag) if (s.door !== k && punten > 0) { const taai = s.p === w.wens[s.door] ? .3 : 1, x = Math.min(s.v, punten * taai); s.v -= x; punten -= x; } w.slag = w.slag.filter(s => s.v > 1 || s.door === k);
   const D = doelen(G, w, k); if (!D.length) return uit; const plaatsen = Math.min(3, n >= 12 ? 3 : n >= 6 ? 2 : 1, D.length); const mijn = () => w.slag.filter(s => s.door === k);
   const wens = D.find(d => d.p === w.wens[k]); if (w.wens[k] && !wens && zijde(w, k).includes(houder(G, w.wens[k]))) delete w.wens[k]; if (wens && !mijn().some(s => s.p === wens.p)) { if (mijn().length >= plaatsen) { const l = mijn().sort((a, b) => a.v - b.v)[0]; w.slag = w.slag.filter(s => s !== l); } w.slag.push({ p: wens.p, door: k, v: 0, zee: wens.zee }); }
   while (mijn().length < plaatsen) { const vrij = D.filter(d => !w.slag.some(s => s.p === d.p)); if (!vrij.length) break; const t = vrij.filter(d => d.terug), l = t.length ? t : vrij; const d = l.sort((a, b) => (PROV[b.p].h ? .25 : 0) + PROV[b.p].w + Math.random() * .25 - (PROV[a.p].h ? .25 : 0) - PROV[a.p].w - Math.random() * .25)[0]; w.slag.push({ p: d.p, door: k, v: 0, zee: d.zee }); }
   const L = mijn(), mnd = (G.maand + E.T(G).maand) % 12;
   for (const s of L) { const P = PROV[s.p], winter = (P.lat > 46 && [11, 0, 1].includes(mnd)) ? .6 : 1; s.oud = s.v; s.v += punten / L.length * (s.p === w.wens[k] ? 1.25 : 1) * winter * (s.zee ? .45 : 1) * (w.schild[ander(k)] === s.p ? .6 : 1) * (P.h ? .7 : 1) * (.8 + Math.random() * .4); if (s.v >= 100) { neemIn(G, w, s.p, k); uit.push(s.p); } }
+  // Ook wie in het defensief zit, kan op één plek aanvallen waar de leider dat vraagt. Doorbreken lukt pas als het tij keert.
+  // AI-landen kiezen zelf zo'n plek.
+  for (const y of ['a', 'b']) { const h = y === 'a' ? w.a : w.b; if (!w.wens[y] && !E.spelerVan(G, h) && Math.random() < .5) { const t = doelen(G, w, y); if (t.length) w.wens[y] = kies(t).p; } }
+  const o = ander(k), q = w.wens[o]; if (q && !uit.includes(q)) { let s = w.slag.find(x => x.p === q && x.door === o); if (!s) { const t = doelen(G, w, o).find(x => x.p === q); if (t && !w.slag.some(x => x.p === q)) w.slag.push(s = { p: q, door: o, v: 0, zee: t.zee }); } if (s) { s.oud = Math.min(s.oud ?? s.v, s.v); const h = o === 'a' ? w.a : w.b, inzet = Math.min(1, (G.troepen[h]?.[vijandVan(w, o)] || 0) / Math.max(.1, G.landen[h].leger)), vast = Math.abs(zet) < 5; s.v += (6 + Math.random() * 7) * (.5 + 1.6 * inzet) * (s.zee ? .5 : 1) * (vast ? 1.3 : .6); if (!vast) s.v = Math.min(85, s.v); else if (s.v >= 100) { neemIn(G, w, s.p, o); uit.push(s.p); } } }
   w.slag = w.slag.filter(s => s.v < 100); return uit;
 }
 function zet_(G, p, iso) { const L = PROV[p].l, c = G.landen[L]; if (iso === (c.bezet || L)) delete G.prov[p]; else G.prov[p] = iso; if (c.bezet && c.bezet !== iso && echte(L).every(q => G.prov[q] === iso)) { c.bezet = iso; for (const q of VAN[L]) delete G.prov[q]; } }
