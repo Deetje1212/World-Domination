@@ -1,0 +1,21 @@
+# Render leest dit bestand als je kiest voor New > Blueprint.
+services:
+  - type: web
+    name: wereldmacht
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /gezond
+    envVars:
+      - key: GEMINI_API_KEYS
+        sync: false
+      - key: GROQ_API_KEYS
+        sync: false
+      - key: ADMIN_WACHTWOORD
+        sync: false
+      - key: TOEGANGSCODE
+        sync: false
+      - key: OPSLAG_GEHEIM
+        generateValue: true

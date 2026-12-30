@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Wereldmacht</title>
+<meta name="description" content="Bestuur een land vanuit je kapitool. Vrienden spelen de rest, de AI speelt wat overblijft.">
+<meta name="theme-color" content="#0c1622">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><path fill='%230c1622' d='M0 0h16v16H0z'/><path fill='%235a8f86' d='M5 4h6v1h1v2H4V5h1z'/><path fill='%23f0b35a' d='M3 7h10v1H3zM4 9h1v4H4zM7 9h2v4H7zM11 9h1v4h-1zM3 13h10v1H3zM8 1h3v2H8z'/></svg>">
+<link rel="stylesheet" href="stijl.css">
+</head>
+<body class="start">
+<canvas id="gebouw" aria-hidden="true"></canvas>
+<div id="labels"></div>
+<header id="balk" hidden></header>
+<main id="voordeur"></main>
+<section id="kaartvak" hidden aria-label="Wereldkaart"><canvas id="wereld"></canvas><div id="kaartknoppen"></div></section>
+<aside id="paneel" hidden aria-live="off"></aside>
+<footer id="bord" hidden></footer>
+<div id="wacht" hidden role="status"><p id="wachttekst"></p><div class="pers"><b></b></div></div>
+<div id="meldingen" role="status" aria-live="polite"></div>
+<dialog id="vraag"></dialog>
+<dialog id="beheer"></dialog>
+<datalist id="landlijst"></datalist>
+<script src="/socket.io/socket.io.js"></script>
+<script src="gebouw.js"></script>
+<script src="kaart.js"></script>
+<script src="spel.js"></script>
+<script src="beheer.js"></script>
+</body>
+</html>

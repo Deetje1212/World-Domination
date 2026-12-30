@@ -1,0 +1,9 @@
+{
+  "name": "wereldmacht",
+  "version": "2.0.0",
+  "description": "Geopolitiek multiplayerspel met AI-landen, AI-ministers en een kapitool in 2D",
+  "main": "server/index.js",
+  "scripts": { "start": "node server/index.js", "test": "node --test test/spel.test.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "compression": "^1.8.1", "express": "^4.21.2", "socket.io": "^4.8.1" }
+}
