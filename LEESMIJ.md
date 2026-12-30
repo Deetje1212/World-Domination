@@ -4,6 +4,8 @@ Jij en je vrienden besturen elk een land vanuit je kapitool, in 1914, 1936, 1950
 
 ## Hoe je speelt
 
+In het spel staat bovenaan een knop **Hulp** met uitleg per onderwerp.
+
 Je schrijft wat je wil doen, tot vijf bevelen per maand. Alles mag. De AI beslist wat ervan komt, wie het merkt en hoe groot de kans is dat het lukt.
 
 Grote dingen vragen opbouw, en de server dwingt dat af:
@@ -13,6 +15,31 @@ Grote dingen vragen opbouw, en de server dwingt dat af:
 - **De atoombom** kent vijf fasen en duurt ruim drie jaar, met uranium en tegenslag onderweg. In 1914 kan het niet. Inzetten kan enkel in een lange oorlog, bij hoge wereldspanning, en na een maand bedenktijd.
 - **Uitvindingen** duren negen maanden tot drie jaar.
 - **Grote landen** geven zich pas over na meerdere doorbraken.
+
+## Oorlog per provincie
+
+De kaart telt ruim 1400 provincies. In een oorlog zie je waar er gevochten wordt en hoe ver elke aanval staat, van 0 tot 100%. Bij 100% wisselt de provincie van eigenaar.
+
+- Stuur je leger met tekst: "Richt de aanval op Beieren" of "Verdedig Antwerpen met alles wat we hebben". Je kan ook eerst op de provincie klikken.
+- Het tempo hangt af van legers, budget, grondstoffen, uitvindingen, de schatkist, bondgenoten, de winter en of je over zee moet.
+- Bij vrede kies je: elk houdt wat hij heeft, of de oude grenzen. Je kan ook provincies afstaan.
+- Veroverde streken kunnen in opstand komen.
+- AI-landen vallen ook aan, maar enkel bij een echte vete, als ze sterker zijn, en na maanden voorbereiding. Hoe strijdlustig ze zijn, stel je in bij Beheer.
+
+## Eigen karakters
+
+Je maakt er vijf in je eigen land (bij Binnenlandse Zaken) en één in elk ander land (klik in de kaartenkamer op dat land). In het buitenland kies je: helpen of tegenwerken.
+
+- In een democratie moet een karakter een toespraak houden en verkozen raken om minister te worden. In elk ander land benoemt de leider.
+- In een ander land leeft je karakter onder een schuilnaam met een verzonnen levensverhaal. De leider ziet nooit voor wie iemand werkt. Er duiken ook gewone AI-kandidaten op die er precies hetzelfde uitzien, en soms werkt er zo een voor een AI-land.
+- Vanaf de derde maand geef je opdrachten: "Doe iets als …". Zonder functie kan je karakter luisteren, roddelen en netwerken. Als minister kan het echt ingrijpen: troepen verplaatsen, akkoorden opzeggen, aan de begroting draaien of dossiers doorspelen, afhankelijk van de dienst.
+- Is het land van een speler, dan schrijf je ook zelf het advies dat die speler te lezen krijgt, en bepaal je hoe je karakter zich in gesprekken gedraagt.
+- Opdrachten voor karakters tellen niet mee bij je vijf bevelen: één per karakter, hoogstens vier per maand.
+- Hoe brutaler je bent, hoe meer argwaan. Een spion laat sporen na en kan ontmaskerd worden. Oorlog verklaren of kernwapens inzetten kan een karakter nooit.
+
+## Muziek
+
+Het spel maakt zelf muziek, met een andere sfeer per tijdperk. Wil je eigen muziek, zet dan een bestand met de naam `muziek.mp3` in de map `public`. Gebruik enkel muziek die je mag gebruiken, zeker als je repository openbaar is.
 
 ## Gratis online zetten
 
@@ -53,7 +80,8 @@ Hou dat tabblad open. Kleine modellen schrijven minder mooi Nederlands en zijn t
 - **De server slaapt** na 15 minuten zonder spelers en wordt wakker in ongeveer een minuut. Render wist dan zijn schijf. Daarom bewaart de browser van elke speler een versleutelde kopie van het spel, en die van de beheerder een kopie van de instellingen.
 - **Sleutels** uit hetzelfde Google-project of dezelfde Groq-organisatie delen één limiet.
 - **Zonder AI** speelt het spel verder met vaste regels. Die begrijpen enkel gewone bevelen.
-- **Oude spellen** uit versie 1 werken niet meer in versie 2.
+- **Oude spellen** uit versie 1 en 2 werken niet meer in versie 3.
+- **Wachten op het maandeinde** duurt korter: krant en adviezen worden op de achtergrond geschreven terwijl jij al verder speelt. In Beheer kies je tussen Snel en Uitgebreid.
 - **Grenzen** zijn altijd die van vandaag. Rijken en koloniën ontstaan doordat landen bij een ander land horen, dus Oost-Duitsland staat bijvoorbeeld niet apart op de kaart.
 
 ## Op je eigen pc

@@ -1,7 +1,7 @@
 // Spelregels. Alles wat hier gebeurt is de baas; de AI mag enkel acties voorstellen die door valideer() raken.
 const { LANDEN, HYBRIDE, FRAGIEL, INTEL, naamPool } = require('./data');
 const TD = require('./tijdperken'), { T, nu, TIJD, IDEO } = TD;
-const DILEMMAS = require('./dilemmas');
+const DILEMMAS = require('./dilemmas'), GB = require('./gebied');
 
 const klem = (x, a, b) => Math.max(a, Math.min(b, Number.isFinite(+x) ? +x : a));
 const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
@@ -75,12 +75,14 @@ const bestaat = (G, iso) => G.landen[iso] && !G.landen[iso].bezet;
 const buren = iso => LANDEN[iso].b.concat(LANDEN[iso].z);
 const bezittingen = (G, iso) => Object.keys(G.landen).filter(k => G.landen[k].bezet === iso);
 const vazallen = (G, iso) => Object.keys(G.landen).filter(k => G.landen[k].heer === iso);
-function grenst(G, a, b) { const eigen = [a, ...bezittingen(G, a), ...vazallen(G, a)]; return eigen.some(e => buren(e).includes(b)); }
+function grenst(G, a, b) { const eigen = [a, ...bezittingen(G, a), ...vazallen(G, a), ...GB.veroverd(G, a).map(p => GB.PROV[p].l)]; return eigen.some(e => buren(e).includes(b)); }
 const bereik = (G, a, b) => grenst(G, a, b) ? 1 : G.landen[a].leger > 150 || Object.keys(G.landen).some(k => bond(G, a, k) && buren(k).includes(b)) ? 0.55 : 0.2;
 const spelerVan = (G, iso) => Object.values(G.spelers).find(s => s.land === iso);
-const bbpTotaal = (G, iso) => G.landen[iso].bbp + bezittingen(G, iso).reduce((s, k) => s + G.landen[k].bbp * 0.6, 0);
+const bbpTotaal = (G, iso) => G.landen[iso].bbp * (1 - GB.verlies(G, iso)) + GB.extraBbp(G, iso) + bezittingen(G, iso).reduce((s, k) => s + G.landen[k].bbp * 0.6, 0);
+// Wat je hebt opgebouwd telt mee aan het front: budget, doctrine, uitvindingen en een volle kas.
+const middelen = (G, iso, c) => klem(Math.sqrt(c.bud.def / Math.max(.1, c.bud0.def)), .85, 1.2) * (c.gaven.includes('doctrine') ? 1.06 : 1) * (1 + Math.min(6, c.uitvindingen?.length || 0) * .015) * (c.ministers && c.kas <= 0 ? .92 : 1);
 const pcn = (G, c) => c.bbp / Math.max(c.pop, 1e-4) * T(G).pcf;
-const kwaliteit = (G, iso) => { const c = G.landen[iso], m = c.ministers?.def; return (0.55 + Math.min(1, pcn(G, c) / 50) * 0.9) * (0.75 + c.stab / 100 * 0.4) * (m ? 0.9 + m.kunde / 500 : 1) * Math.pow(0.94, (c.tekort || []).filter(x => x !== 'graan' && x !== 'chips').length); };
+const kwaliteit = (G, iso) => { const c = G.landen[iso], m = c.ministers?.def; return (0.55 + Math.min(1, pcn(G, c) / 50) * 0.9) * (0.75 + c.stab / 100 * 0.4) * (m ? 0.9 + m.kunde / 500 : 1) * middelen(G, iso, c) * Math.pow(0.94, (c.tekort || []).filter(x => x !== 'graan' && x !== 'chips').length); };
 const macht = (G, iso) => G.landen[iso].leger * kwaliteit(G, iso);
 const elders = (G, iso, behalve) => Object.entries(G.troepen[iso] || {}).reduce((s, [k, n]) => s + (k === behalve ? 0 : n), 0);
 
@@ -103,11 +105,11 @@ function bemanKabinet(G, iso) {
 }
 function band(c, a, b, wat) { (c.ministers[a].band ??= {})[b] = wat; (c.ministers[b].band ??= {})[a] = wat; }
 function nieuwSpel(code, tijdperk = 'heden') {
-  const G = { v: 2, code, fase: 'lobby', maand: 0, spelers: {}, regels: { duur: 48, klok: 0 }, host: null, stempel: Date.now() }; zetTijdperk(G, tijdperk); return G;
+  const G = { v: 3, code, fase: 'lobby', maand: 0, spelers: {}, regels: { duur: 48, klok: 0 }, host: null, stempel: Date.now() }; zetTijdperk(G, tijdperk); return G;
 }
 function zetTijdperk(G, tijdperk) {
   G.tijdperk = TIJD[tijdperk] ? tijdperk : 'heden'; const t = T(G);
-  Object.assign(G, { landen: {}, rel: {}, gebroken: {}, pacten: [], sancties: [], oorlogen: [], troepen: {}, voorstellen: [], verdragen: [], nieuws: [], krant: null, spanning: t.spanning, geschiedenis: [], kroniek: [], crisis: null, raad: null, boek: null, gebeurd: [],
+  Object.assign(G, { prov: {}, karakters: [], landen: {}, rel: {}, gebroken: {}, pacten: [], sancties: [], oorlogen: [], troepen: {}, voorstellen: [], verdragen: [], nieuws: [], krant: null, spanning: t.spanning, geschiedenis: [], kroniek: [], crisis: null, raad: null, boek: null, gebeurd: [],
     facties: t.facties.map(f => ({ ...f, leden: [...f.leden] })) });
   for (const iso in LANDEN) {
     const l = LANDEN[iso], h = G.tijdperk === 'heden'; const pop = h ? l.pop : t.pop[iso] ?? l.pop * t.popf, bbp = h ? l.bbp : t.bbp[iso] ?? Math.max(0.002, pop * (t.pc[l.cont] ?? 1) * 0.85), pc = bbp / Math.max(pop, 1e-4) * t.pcf, ideo = t.ideologie[iso];
@@ -123,7 +125,7 @@ function zetTijdperk(G, tijdperk) {
 }
 function nieuwDoel(G, s) { const k = Object.keys(DOELEN).filter(d => !s.gehad.includes(d) && !(s.behaald && EIND.has(d)) && (d !== 'veroveraar' || macht(G, s.land) > 15)); s.doel = kies(k.length ? k : Object.keys(DOELEN)); s.gehad.push(s.doel); s.stats.deals = s.stats.geheim = s.stats.bekeerd = 0; s.start.bbp = bbpTotaal(G, s.land); s.start.doelmaand = G.maand; delete s.start.gezagvrij; s.start.gezag = vazallen(G, s.land).length + bezittingen(G, s.land).length; }
 // ---------- grondstoffen ----------
-function leveranciers(G, iso) { const P = new Set([iso, ...bezittingen(G, iso), ...vazallen(G, iso)]); for (const p of G.pacten) if (p.a === iso) P.add(p.b); else if (p.b === iso) P.add(p.a); for (const x of factieVan(G, iso)?.leden || []) P.add(x); if (G.landen[iso].heer) P.add(G.landen[iso].heer); for (const x of [...P]) for (const k of x === iso ? [] : bezittingen(G, x)) P.add(k); for (const s of G.sancties) if (s.op === iso) { P.delete(s.van); for (const k of bezittingen(G, s.van)) P.delete(k); } return P; }
+function leveranciers(G, iso) { const P = new Set([iso, ...bezittingen(G, iso), ...vazallen(G, iso)]); for (const p of G.pacten) if (p.a === iso) P.add(p.b); else if (p.b === iso) P.add(p.a); for (const x of factieVan(G, iso)?.leden || []) P.add(x); if (G.landen[iso].heer) P.add(G.landen[iso].heer); for (const x of [...P]) for (const k of x === iso ? [] : bezittingen(G, x)) P.add(k); for (const s of G.sancties) if (s.op === iso) { P.delete(s.van); for (const k of bezittingen(G, s.van)) P.delete(k); } for (const p of GB.veroverd(G, iso)) if (GB.PROV[p].w > .3 || GB.PROV[p].h) P.add(GB.PROV[p].l); return P; }
 const heeftStof = (G, iso, stof, P = leveranciers(G, iso)) => { const b = TD.bronnen(G, stof); return !b || [...P].some(x => b.has(x)); };
 const tekorten = (G, iso) => { const P = leveranciers(G, iso); return TD.stoffen(G).filter(x => !heeftStof(G, iso, x, P)); };
 function neemLand(G, speler, iso) {
@@ -147,15 +149,15 @@ const zoekLand = s => s ? zoekLijst()[String(s).trim().toLowerCase().replace(/^(
 function valideer(G, van, a) {
   if (!a || typeof a !== 'object') return { fout: 'Onbekend bevel.' };
   const t = a.t || a.type; const doel = zoekLand(a.doel); const c = G.landen[van];
-  const moetDoel = !['verklaring', 'vrij', 'verlaat_factie', 'kernprogramma'].includes(t);
+  const moetDoel = !['offensief', 'verdedig', 'verklaring', 'vrij', 'verlaat_factie', 'kernprogramma'].includes(t);
   if (moetDoel && (!doel || doel === van)) return { fout: 'Kies een ander land als doel.' };
   if (doel && G.landen[doel].bezet && t !== 'verklaring') return { fout: `${Het(doel)} ${ww(doel, 'is', 'zijn')} in handen van ${het(G.landen[doel].bezet)}. Richt je tot dat land.` };
   switch (t) {
     case 'mobiliseer': { const vrij = c.leger - elders(G, van, doel); const n = klem(a.n, 0, vrij); if (n < 0.01) return { fout: 'Geen troepen meer vrij.' }; if (bereik(G, van, doel) <= 0.2) return { fout: `Je leger raakt niet tot bij ${het(doel)}.` }; return { t, doel, n: +n.toFixed(2) }; }
     case 'terugtrek': return G.troepen[van]?.[doel] ? { t, doel } : { fout: 'Daar staan geen troepen van jou.' };
-    case 'oorlog': if (oorlogTussen(G, van, doel)) return { fout: 'Je bent al in oorlog met dit land.' }; return { t, doel, inzet: ['annexeren', 'vazal', 'herstel'].includes(a.inzet) ? a.inzet : 'herstel', verrassing: !!a.verrassing };
+    case 'oorlog': if (oorlogTussen(G, van, doel)) return { fout: 'Je bent al in oorlog met dit land.' }; return { t, doel, inzet: ['annexeren', 'vazal', 'herstel', 'gebied'].includes(a.inzet) ? a.inzet : 'gebied', verrassing: !!a.verrassing };
     case 'steun_oorlog': { const w = G.oorlogen.find(w => (w.a === doel || w.b === doel) && !kant(w, van)); return w ? { t, doel } : { fout: `${Het(doel)} ${ww(doel, 'is', 'zijn')} niet in oorlog.` }; }
-    case 'vrede': return oorlogTussen(G, van, doel) ? { t, doel } : { fout: 'Je bent niet in oorlog met dit land.' };
+    case 'vrede': return oorlogTussen(G, van, doel) ? { t, doel, terug: !!a.terug } : { fout: 'Je bent niet in oorlog met dit land.' };
     case 'alliantie': return bond(G, van, doel) ? { fout: 'Jullie zijn al bondgenoten.' } : { t, doel };
     case 'handel': return heeftPact(G, 'handel', van, doel) ? { fout: 'Er is al een handelsakkoord.' } : { t, doel };
     case 'opzeggen': return heeftPact(G, 'alliantie', van, doel) || G.landen[van].heer === doel || G.landen[doel].heer === van || heeftPact(G, 'handel', van, doel) ? { t, doel } : { fout: 'Er is niets om op te zeggen.' };
@@ -165,12 +167,14 @@ function valideer(G, van, a) {
     case 'wapens': { const n = klem(a.n, 0, c.leger * 0.2); return n > 0.01 ? { t, doel, n: +n.toFixed(2), geheim: !!a.geheim } : { fout: 'Je leger heeft niets te missen.' }; }
     case 'sabotage': { const schuld = zoekLand(a.schuld); return { t, doel, soort: SABOTAGE[a.soort] ? a.soort : 'economie', schuld: schuld && schuld !== van && schuld !== doel ? schuld : null }; }
     case 'spioneer': case 'omkoop': return { t, doel };
+    case 'offensief': case 'verdedig': { const L = inOorlog(G, van).flatMap(w => [w.a, w.b, ...w.ha, ...w.hb]), p = GB.zoekProv(a.prov || a.provincie || a.tekst, L.concat(L.flatMap(x => bezittingen(G, x)))) || GB.zoekProv(a.prov || a.provincie || a.tekst); if (!p) return { fout: 'Noem een provincie aan het front.' }; const w = inOorlog(G, van).find(w => GB.zijde(w, t === 'offensief' ? GB.ander(kant(w, van)) : kant(w, van)).includes(GB.houder(G, p))); return w ? { t, prov: p } : { fout: `Om ${GB.naamP(p)} wordt er niet gevochten.` }; }
+    case 'afstaan': { const p = GB.zoekProv(a.prov || a.provincie || a.tekst); if (!p || GB.houder(G, p) !== van) return { fout: 'Je kan enkel een provincie afstaan die je zelf in handen hebt.' }; return { t, doel, prov: p }; }
     case 'factie': { const f = factieVan(G, van), g = factieVan(G, doel); if (f && f === g) return { fout: 'Jullie zitten al in dezelfde factie.' }; if (f && g) return { fout: `${Het(doel)} ${ww(doel, 'zit', 'zitten')} al in ${g.naam}.` }; return { t, doel, naam: String(a.naam || '').slice(0, 40) }; }
     case 'verlaat_factie': return factieVan(G, van) ? { t } : { fout: 'Je zit niet in een factie.' };
     case 'kernprogramma': return { t };
     case 'kern': return c.kern > 0 ? { t, doel } : { fout: 'Je hebt geen kernwapens.' };
     case 'verklaring': return { t, doel, tekst: String(a.tekst || '').slice(0, 300) };
-    case 'vrij': { const tekst = String(a.tekst || '').trim().slice(0, 800); return tekst.length > 3 ? { t, tekst, over: LANDEN[a.over] && a.over !== van ? a.over : null, plek: String(a.plek || '').slice(0, 90) } : { fout: 'Schrijf eerst wat je wil doen.' }; }
+    case 'vrij': { const tekst = String(a.tekst || '').trim().slice(0, 800); return tekst.length > 3 ? { t, tekst, over: LANDEN[a.over] && a.over !== van ? a.over : null, prov: GB.PROV[a.prov] ? a.prov : null, kar: (G.karakters || []).some(k => k.id === a.kar && k.van === van) ? a.kar : null, plek: String(a.plek || '').slice(0, 90) } : { fout: 'Schrijf eerst wat je wil doen.' }; }
   }
   return { fout: 'Onbekend bevel.' };
 }
@@ -178,11 +182,11 @@ function beschrijf(a) {
   const d = a.doel && het(a.doel); const g = a.geheim ? ' (geheim)' : '';
   return ({
     mobiliseer: () => `Stuur ${getal(a.n)} soldaten naar de grens met ${d}`, terugtrek: () => `Trek je troepen terug bij ${d}`,
-    oorlog: () => `Verklaar ${d} de oorlog (${{ annexeren: 'bezetten', vazal: 'vazal maken', herstel: 'herstelbetalingen' }[a.inzet]})`, steun_oorlog: () => `Vecht mee aan de kant van ${d}`,
-    vrede: () => `Bied ${d} vrede aan`, alliantie: () => `Stel ${d} een alliantie voor`, handel: () => `Stel ${d} een handelsakkoord voor`, opzeggen: () => `Zeg de akkoorden met ${d} op`,
+    oorlog: () => `Verklaar ${d} de oorlog (${{ annexeren: 'alles bezetten', vazal: 'vazal maken', herstel: 'herstelbetalingen', gebied: 'gebied veroveren' }[a.inzet]})`, steun_oorlog: () => `Vecht mee aan de kant van ${d}`,
+    vrede: () => `Bied ${d} vrede aan${a.terug ? ', met de oude grenzen' : ''}`, alliantie: () => `Stel ${d} een alliantie voor`, handel: () => `Stel ${d} een handelsakkoord voor`, opzeggen: () => `Zeg de akkoorden met ${d} op`,
     sanctie: () => `Leg ${d} sancties op`, sanctie_weg: () => `Hef de sancties tegen ${d} op`, hulp: () => `Geef ${d} ${geld(a.bedrag)} steun${g}`, wapens: () => `Lever ${d} wapens voor ${getal(a.n)} soldaten${g}`,
-    sabotage: () => `Voer ${SABOTAGE[a.soort]} uit tegen ${d}${a.schuld ? `, met sporen naar ${het(a.schuld)}` : ''}`, spioneer: () => `Bouw een spionnennet uit in ${d}`, omkoop: () => `Probeer een minister van ${d} om te kopen`, factie: () => `Nodig ${d} uit in een factie`, verlaat_factie: () => 'Verlaat je factie', kernprogramma: () => 'Start een geheim atoomprogramma', kern: () => `Kernaanval op ${d}`,
-    verklaring: () => `Verklaring: “${a.tekst}”`, vrij: () => (a.over ? naam(a.over) + ': ' : '') + a.tekst,
+    sabotage: () => `Voer ${SABOTAGE[a.soort]} uit tegen ${d}${a.schuld ? `, met sporen naar ${het(a.schuld)}` : ''}`, spioneer: () => `Bouw een spionnennet uit in ${d}`, omkoop: () => `Probeer een minister van ${d} om te kopen`, factie: () => `Nodig ${d} uit in een factie`, verlaat_factie: () => 'Verlaat je factie', kernprogramma: () => 'Start een geheim atoomprogramma', offensief: () => `Richt de aanval op ${GB.naamP(a.prov)}`, verdedig: () => `Verdedig ${GB.naamP(a.prov)} met alles wat er is`, afstaan: () => `Sta ${GB.naamP(a.prov)} af aan ${d}`, kern: () => `Kernaanval op ${d}`,
+    verklaring: () => `Verklaring: “${a.tekst}”`, vrij: () => (a.prov ? GB.naamP(a.prov) + ': ' : a.over ? naam(a.over) + ': ' : '') + a.tekst,
   }[a.t] || (() => a.t))();
 }
 const getal = n => n >= 1 ? `${String(r1(n)).replace('.', ',')}.000`.replace(/,(\d)\.000/, '.$100') : `${Math.round(n * 1000)}`;
@@ -198,7 +202,7 @@ function raak(G, W, van, naar, gewicht, tekst, extra = {}) { W.push({ van, naar,
 function biedAan(G, W, t, van, naar, extra) {
   if (G.voorstellen.some(v => v.t === t && v.van === van && v.naar === naar)) return;
   const v = { id: id(), t, van, naar, m: G.maand, ...extra }; G.voorstellen.push(v);
-  const txt = `${Het(van)} ${ww(van, 'stelt', 'stellen')} ${{ alliantie: 'een alliantie', handel: 'een handelsakkoord', vrede: 'vrede', factie: 'een gezamenlijke factie' }[t]} voor.`;
+  const txt = `${Het(van)} ${ww(van, 'stelt', 'stellen')} ${{ alliantie: 'een alliantie', handel: 'een handelsakkoord', vrede: extra?.terug ? 'vrede met de oude grenzen' : 'vrede, waarbij elk houdt wat hij heeft,', factie: 'een gezamenlijke factie' }[t]} voor.`;
   if (spelerVan(G, naar)) verslag(G, naar, txt + ' Antwoord in Buitenlandse Zaken.', 'voorstel');
   else raak(G, W, van, naar, 40, txt, { voorstel: v.id, vt: t });
 }
@@ -207,7 +211,7 @@ function beantwoord(G, vid, ja) {
   const v = G.voorstellen.splice(i, 1)[0]; if (!bestaat(G, v.van) || !bestaat(G, v.naar)) return null;
   const A = Het(v.van), B = het(v.naar);
   if (!ja) { relErbij(G, v.van, v.naar, -4); verslag(G, v.van, `${Het(v.naar)} ${ww(v.naar, 'weigert', 'weigeren')} je voorstel (${v.t}).`, 'slecht'); return v; }
-  if (v.t === 'vrede') { const w = oorlogTussen(G, v.van, v.naar); if (w) eindOorlog(G, w, null); }
+  if (v.t === 'vrede') { const w = oorlogTussen(G, v.van, v.naar); if (w) { if (v.terug) { GB.geefTerug(G, w, 'a'); GB.geefTerug(G, w, 'b'); } eindOorlog(G, w, null); } }
   else if (v.t === 'factie') { let f = factieVan(G, v.van), g = factieVan(G, v.naar); if (f && g) return v; if (!f && !g) G.facties.push(f = { id: id(), naam: v.fnaam || `Het pact van ${naam(v.van)}`, ideo: G.landen[v.van].ideo, leider: v.van, leden: [v.van] }); const nieuw = f ? v.naar : v.van; f = f || g; f.leden.push(nieuw); for (const x of f.leden) delete G.gebroken[sl(x, nieuw)]; relErbij(G, v.van, v.naar, 15); meld(G, `${naam(nieuw)} treedt toe tot ${f.naam}`, 'Een aanval op één lid roept voortaan alle leden op.', 'diplomatie', [v.van, v.naar], 6); for (const x of [v.van, v.naar]) { const s = spelerVan(G, x); if (s) s.stats.deals++; } }
   else { G.pacten.push({ t: v.t, a: v.van, b: v.naar, m: G.maand }); if (v.t === 'alliantie') delete G.gebroken[sl(v.van, v.naar)]; relErbij(G, v.van, v.naar, v.t === 'alliantie' ? 20 : 12);
     meld(G, v.t === 'alliantie' ? `Alliantie tussen ${het(v.van)} en ${B}` : `${A} en ${B} tekenen handelsakkoord`, v.t === 'alliantie' ? 'Een aanval op de één wordt voortaan beschouwd als een aanval op de ander.' : 'Invoerrechten verdwijnen, beide economieën krijgen een duwtje.', 'diplomatie', [v.van, v.naar], 2);
@@ -238,7 +242,9 @@ function voerUit(G, van, a0, W) {
       relErbij(G, van, d, 25); relErbij(G, van, vijand, -45); G.spanning += macht(G, van) > 150 ? 8 : 3;
       const tk = `${A} ${ww(van, 'mengt', 'mengen')} zich in de oorlog aan de kant van ${b}.`; raak(G, W, van, vijand, 55, tk, { mil: true }); raak(G, W, van, d, 15, tk); meld(G, `${A} ${ww(van, 'stapt', 'stappen')} in de oorlog`, tk, 'oorlog', [van, d, vijand], 5); break;
     }
-    case 'vrede': case 'alliantie': case 'handel': biedAan(G, W, a.t, van, d); break;
+    case 'vrede': case 'alliantie': case 'handel': biedAan(G, W, a.t, van, d, a.t === 'vrede' ? { terug: a.terug } : undefined); break;
+    case 'offensief': case 'verdedig': { const w = inOorlog(G, van).find(w => GB.zijde(w, a.t === 'offensief' ? GB.ander(kant(w, van)) : kant(w, van)).includes(GB.houder(G, a.prov))); (a.t === 'offensief' ? w.wens ??= {} : w.schild ??= {})[kant(w, van)] = a.prov; verslag(G, van, a.t === 'offensief' ? `De generale staf legt het zwaartepunt op ${GB.naamP(a.prov)}.` : `Rond ${GB.naamP(a.prov)} worden loopgraven en depots aangelegd.`); break; }
+    case 'afstaan': GB.zet(G, a.prov, d); c.steun = klem(c.steun - 6, 0, 100); relErbij(G, van, d, 24); G.spanning -= 2; raak(G, W, van, d, 20, `${A} ${ww(van, 'staat', 'staan')} ${GB.naamP(a.prov)} af.`); verslag(G, d, `${A} ${ww(van, 'staat', 'staan')} ${GB.naamP(a.prov)} aan je af.`, 'goed'); meld(G, `${GB.naamP(a.prov)} wisselt van vlag zonder één schot`, `${A} ${ww(van, 'geeft', 'geven')} de streek aan ${b}.`, 'diplomatie', [van, d], 7); break;
     case 'factie': biedAan(G, W, 'factie', van, d, { fnaam: a.naam }); break;
     case 'verlaat_factie': { const f = factieVan(G, van); f.leden = f.leden.filter(x => x !== van); for (const x of f.leden) { relErbij(G, van, x, -12); W.push({ van, naar: x, gewicht: 20, tekst: `${A} ${ww(van, 'verlaat', 'verlaten')} ${f.naam}.` }); } if (f.leider === van) f.leider = f.leden[0]; if (f.leden.length < 2) G.facties = G.facties.filter(x => x !== f); meld(G, `${naam(van)} stapt uit ${f.naam}`, 'De overblijvende leden komen in spoedzitting bijeen.', 'diplomatie', [van], 6); break; }
     case 'kernprogramma': startAtoom(G, van); break;
@@ -315,7 +321,7 @@ function verklaarOorlog(G, W, van, d, inzet, wekBond) {
 
 // Spionage is traag werk: eerst een contact, dan een netwerk, dan pas iemand hogerop. Zonder netwerk geen sabotage.
 const NET = ['geen contacten', 'een eerste contact', 'een netwerk', 'iemand hogerop'];
-const net = (G, van, d) => spelerVan(G, van) ? G.landen[van].net[d]?.n || 0 : 2;
+const net = (G, van, d) => { if (!spelerVan(G, van)) return 2; const k = (G.karakters || []).find(k => k.van === van && k.land === d && k.rol === 'spion'), x = k ? k.stand === 'minister' ? 3 : G.maand - k.m >= 7 ? 2 : G.maand - k.m >= 3 ? 1 : 0 : 0; return Math.max(x, G.landen[van].net[d]?.n || 0); };
 function betraptOp(G, W, van, d, wat, erg = 14) { const tk = `Agenten van ${het(van)} zijn betrapt op ${wat}.`; relErbij(G, van, d, -erg); delete G.landen[van].net[d]; raak(G, W, van, d, 30, tk); verslag(G, d, tk, 'alarm'); verslag(G, van, `Je mensen in ${het(d)} zijn opgepakt. Het hele netwerk is weg, je begint van nul.`, 'alarm'); meld(G, `Spionageschandaal in ${naam(d)}`, tk, 'spionage', [van, d], 3); }
 function operatie(G, W, van, a) {
   const c = G.landen[van], d = a.doel, D = G.landen[d], m = c.ministers?.int, s = spelerVan(G, van), N = c.net[d] ??= { n: 0, m: -9 }, niv = net(G, van, d);
@@ -375,38 +381,40 @@ function slagkracht(G, w) {
 function vecht(G) {
   for (const w of [...G.oorlogen]) {
     if (!bestaat(G, w.a) || !bestaat(G, w.b)) { G.oorlogen = G.oorlogen.filter(x => x !== w); continue; }
-    const [A, B] = slagkracht(G, w); const zet = klem(9 * Math.log(A / B), -11, 14) + rnd(-5, 5); w.front = klem(w.front + zet, -100, 100);
+    const [A, B] = slagkracht(G, w); const zet = klem(9 * Math.log(A / B), -11, 14) + rnd(-4, 4); w.zet = Math.round(zet);
     const va = klem(0.01 * B / A, 0.003, 0.035), vb = klem(0.012 * A / B, 0.003, 0.04); const la = G.landen[w.a], lb = G.landen[w.b];
-    w.dood += la.leger * va + lb.leger * vb; la.leger *= 1 - va; lb.leger *= 1 - vb; lb.bbp *= 1 - 0.002 - Math.max(0, w.front) / 16000; la.bbp *= 0.999;
-    for (const h of w.ha.concat(w.hb)) G.landen[h].leger *= 0.992;
-    const duur = G.maand - w.sinds; if (duur > 2) { la.steun = klem(la.steun - 1.1, 0, 100); lb.steun = klem(lb.steun - 0.5, 0, 100); }
-    if (w.front >= 100 && ++w.ga < weerstand(G, w.b)) { w.front = 30; doorbraak(G, w.a, w.b); } else if (w.front <= -100 && ++w.gb < weerstand(G, w.a)) { w.front = -30; doorbraak(G, w.b, w.a); }
-    else if (w.front >= 100) eindOorlog(G, w, 'a'); else if (w.front <= -100) eindOorlog(G, w, 'b');
-    else { meld(G, `Front: ${naam(w.a)} tegen ${naam(w.b)}`, zet > 8 ? `De troepen van ${het(w.a)} rukken op.` : zet < -8 ? `${Het(w.b)} ${ww(w.b, 'slaat', 'slaan')} de aanval terug.` : 'Het front zit muurvast.', 'oorlog', [w.a, w.b], 3); 
-      for (const x of [w.a, w.b]) verslag(G, x, `Front met ${het(x === w.a ? w.b : w.a)}: ${((x === w.a) === (zet > 0)) ? 'je wint terrein' : 'je verliest terrein'}.`, ((x === w.a) === (zet > 0)) ? 'goed' : 'slecht'); }
+    w.dood += la.leger * va + lb.leger * vb; la.leger *= 1 - va; lb.leger *= 1 - vb; for (const h of w.ha.concat(w.hb)) G.landen[h].leger *= 0.994;
+    const winst = GB.gevecht(G, w, zet, iso => weerstand(G, iso)); const ka = GB.kwijt(G, w, 'a'), kb = GB.kwijt(G, w, 'b'); w.front = Math.round(100 * (kb - ka)); lb.bbp *= 0.998 - kb * 0.006; la.bbp *= 0.999 - ka * 0.006;
+    const duur = G.maand - w.sinds; if (duur > 2) { la.steun = klem(la.steun - 1, 0, 100); lb.steun = klem(lb.steun - 0.5, 0, 100); }
+    const op = (k, x) => x >= 0.995 || (x > 0.55 && GB.zijde(w, GB.ander(k)).includes(GB.houder(G, GB.hoofdstad(k === 'a' ? w.a : w.b))) && kans((x - 0.45) * 0.7));
+    if (op('b', kb)) { eindOorlog(G, w, 'a'); continue; } if (op('a', ka)) { eindOorlog(G, w, 'b'); continue; }
+    if (!winst.length) { const s = w.slag.filter(x => (x.door === 'a') === (zet > 0)).sort((x, y) => y.v - x.v)[0]; if (s) meld(G, `Slag om ${GB.naamP(s.p)}`, `${s.v > 60 ? 'De verdedigers houden nog enkele wijken.' : s.v > 25 ? 'Er wordt gevochten om elke brug.' : 'De eerste granaten vallen op de buitenwijken.'} ${Het(s.door === 'a' ? w.a : w.b)} ${ww(s.door === 'a' ? w.a : w.b, 'valt', 'vallen')} aan.`, 'oorlog', [w.a, w.b], 3); }
   }
+  GB.opstanden(G);
 }
 // Grote landen geven zich niet over na één verloren slag.
 const weerstand = (G, iso) => { const c = G.landen[iso]; return c.pop > 60 || c.leger0 > 320 ? 3 : c.pop > 12 || c.leger0 > 90 ? 2 : 1; };
-function doorbraak(G, w, v) { meld(G, `Doorbraak: ${naam(w)} ${ww(w, 'dringt', 'dringen')} diep door in ${naam(v)}`, 'De regering verhuist haar archieven naar een andere stad. De strijd gaat voort.', 'oorlog', [w, v], 8); verslag(G, w, `Je troepen breken door in ${het(v)}, maar het land geeft zich niet over.`, 'goed'); verslag(G, v, `${Het(w)} ${ww(w, 'is', 'zijn')} doorgebroken. Achter de volgende rivier begint een nieuwe verdediging.`, 'alarm'); G.landen[v].stab = klem(G.landen[v].stab - 6, 0, 100); }
 function eindOorlog(G, w, wint) {
   G.oorlogen = G.oorlogen.filter(x => x !== w); if (G.troepen[w.a]) delete G.troepen[w.a][w.b]; if (G.troepen[w.b]) delete G.troepen[w.b][w.a]; G.spanning = klem(G.spanning - 6, 0, 100);
   G.voorstellen = G.voorstellen.filter(v => !(v.t === 'vrede' && sl(v.van, v.naar) === sl(w.a, w.b)));
   if (!wint) { relErbij(G, w.a, w.b, 15); meld(G, `Vrede tussen ${het(w.a)} en ${het(w.b)}`, `De wapens zwijgen na ${Math.max(1, G.maand - w.sinds)} maanden.`, 'diplomatie', [w.a, w.b], 6); return; }
-  const v = wint === 'a' ? w.a : w.b, o = wint === 'a' ? w.b : w.a, O = G.landen[o], V = G.landen[v], inzet = wint === 'a' ? w.inzet : 'herstel';
+  const v = wint === 'a' ? w.a : w.b, o = wint === 'a' ? w.b : w.a, O = G.landen[o], V = G.landen[v], inzet = wint === 'a' ? w.inzet : 'gebied', kv = wint, ko = GB.ander(wint); GB.geefTerug(G, w, kv);
+  const alles = GB.kwijt(G, w, ko) > 0.995; if (inzet === 'vazal' || inzet === 'herstel') GB.geefTerug(G, w, ko);
   V.steun = klem(V.steun + 10, 0, 100); O.stab = klem(O.stab - 15, 0, 100); O.steun = klem(O.steun - 20, 0, 100);
-  if (inzet === 'annexeren') {
+  if (inzet === 'annexeren' || (inzet === 'gebied' && alles)) {
     for (const k of bezittingen(G, o)) bevrijd(G, k); for (const k of vazallen(G, o)) G.landen[k].heer = null;
-    O.bezet = v; O.kolonie = false; O.leger *= 0.1; O.heer = null; ruimOp(G, o); G.spanning = klem(G.spanning + 8, 0, 100);
+    O.bezet = v; for (const p of GB.VAN[o]) if (G.prov[p] === v) delete G.prov[p]; O.kolonie = false; O.leger *= 0.1; O.heer = null; ruimOp(G, o); G.spanning = klem(G.spanning + 8, 0, 100);
     for (const k in G.landen) if (k !== v && LANDEN[k].cont === LANDEN[o].cont) relErbij(G, k, v, -12);
     meld(G, `${naam(o)} capituleert`, `${Het(v)} ${ww(v, 'bezet', 'bezetten')} het hele land. De regering vlucht.`, 'oorlog', [v, o], 12);
     const s = spelerVan(G, o); if (s) { verslag(G, o, `Je land is bezet door ${het(v)}. Kies een nieuw land om terug te vechten.`, 'alarm'); s.land = null; s.verloren = o; }
   } else if (inzet === 'vazal') { O.heer = v; meld(G, `${naam(o)} wordt vazal van ${het(v)}`, 'De regering blijft, maar de bevelen komen van elders.', 'oorlog', [v, o], 10); verslag(G, o, `Je bent verslagen en betaalt voortaan schatting aan ${het(v)}. Zeg de akkoorden op om je los te maken, met alle risico’s van dien.`, 'alarm'); }
+  else if (inzet === 'gebied') { const l = GB.veroverd(G, v).filter(p => GB.PROV[p].l === o).map(GB.naamP), b = O.bbp * 0.02; O.schuld += b; V.kas += b; meld(G, `${naam(o)} tekent de overgave`, l.length ? `${Het(v)} ${ww(v, 'houdt', 'houden')} ${l.slice(0, 6).join(', ')}${l.length > 6 ? ' en meer' : ''}. De rest van het land blijft zelfstandig.` : `Het land blijft heel, maar betaalt ${geld(b)}.`, 'oorlog', [v, o], 10); verslag(G, o, `Je hebt de oorlog verloren. ${l.length ? `Je bent ${l.join(', ')} kwijt.` : 'Je grenzen blijven, je trots niet.'}`, 'alarm'); }
   else { const b = O.bbp * 0.05; O.schuld += b; V.kas += b; meld(G, `${naam(o)} geeft zich over aan ${het(v)}`, `Het land betaalt ${geld(b)} aan herstelbetalingen.`, 'oorlog', [v, o], 8); }
   verslag(G, v, `Je wint de oorlog tegen ${het(o)}.`, 'goed');
 }
 function bevrijd(G, k, stil) { const c = G.landen[k]; c.bezet = null; c.kolonie = false; c.stab = 38; c.stab0 = Math.max(c.stab0, 42); c.leger = Math.max(c.leger, c.leger0 * 0.3); if (!stil) meld(G, `${naam(k)} is vrij`, 'Er hangt een nieuwe vlag, er komt een nieuwe regering.', 'diplomatie', [k], 5); }
 function ruimOp(G, iso) {
+  for (const p in { ...G.prov }) if (G.prov[p] === iso) delete G.prov[p];
   G.pacten = G.pacten.filter(p => p.a !== iso && p.b !== iso); G.sancties = G.sancties.filter(s => s.van !== iso && s.op !== iso); G.voorstellen = G.voorstellen.filter(v => v.van !== iso && v.naar !== iso);
   for (const f of G.facties) if (f.leden.includes(iso)) { f.leden = f.leden.filter(x => x !== iso); if (f.leider === iso) f.leider = f.leden[0]; } G.facties = G.facties.filter(f => f.leden.length > 1);
   delete G.troepen[iso]; for (const k in G.troepen) delete G.troepen[k][iso];
@@ -453,7 +461,7 @@ function economie(G) {
     const uit = c.bbp * (c.bud.sociaal + c.bud.infra + c.bud.def + c.bud.int) / 1200 + c.schuld * c.rente / 1200 + (c.heer ? c.bbp * 0.02 / 12 : 0) + (oorl ? c.bbp * 0.0015 : 0);
     if (s) { c.saldo = in_ - uit; c.kas += c.saldo; if (c.kas < 0) { c.schuld += -c.kas; c.kas = 0; verslag(G, iso, 'De schatkist is leeg. Financiën leent bij om de facturen te betalen.', 'slecht'); } }
     else { c.rente += klem((3 + (c.infl - 2.5) * 0.9 - c.rente), -0.25, 0.25); c.kas = Math.max(c.kas, 0) + c.bbp * 0.00015; }
-    const doelLeger = c.leger0 * klem(c.bud.def / c.bud0.def, 0.4, 4) * (oorl ? 1.35 : 1); c.leger += (doelLeger - c.leger) * 0.05;
+    const doelLeger = (1 - GB.verlies(G, iso) * 0.8) * c.leger0 * klem(c.bud.def / c.bud0.def, 0.4, 4) * (oorl ? 1.35 : 1); c.leger += (doelLeger - c.leger) * 0.05;
     c.intel = klem(c.intel + (s ? (c.bud.int - 0.3) * 1.5 : 0), 5, 100); c.contra = c.contra * 0.8; for (const k in c.net) if (s && G.maand - c.net[k].m > 5 && kans(0.12)) { if (--c.net[k].n <= 0) delete c.net[k]; verslag(G, iso, `Je netwerk in ${het(k)} verwatert. Niemand belde nog.`, 'slecht'); } ideoTik(G, iso, s);
     if (s) {
       const doelSteun = 52 + (c.bud.sociaal - c.bud0.sociaal) * 2 - (c.bel - c.bel0) * 1.6 + (c.groei - 1.5) * 4 - Math.max(0, c.infl - 3.5) * 2.2 + (cr.steun || 0) * kr + (m.bin ? (m.bin.kunde - 60) * 0.1 : 0);
@@ -544,13 +552,13 @@ function pasBriefingToe(G, s, b) {
   const iso = s.land; s.advies = {};
   for (const p in POSTEN) { const a = b.adviezen?.[p]; if (!a) continue; let v = null; if (a.voorstel) { const x = valideer(G, iso, a.voorstel); if (!x.fout && !['kern', 'vrij'].includes(x.t)) v = x; } s.advies[p] = { tekst: String(a.tekst || '').slice(0, 320), voorstel: v }; }
   if (b.bank && G.landen[iso].bank) G.landen[iso].bank.tekst = String(b.bank).slice(0, 300);
-  const d = b.dossier; if (s.dossier?.wissel || (b.dossier && G.maand % 2 && kans(0.3))) return; s.dossier = d && d.titel && Array.isArray(d.keuzes) && d.keuzes.length > 1 ? { titel: String(d.titel).slice(0, 80), tekst: String(d.tekst || '').slice(0, 420), keuzes: d.keuzes.slice(0, 3).map(k => ({ label: String(k.label || '').slice(0, 90), effect: netjesEffect(k.effect), uitkomst: String(k.uitkomst || '').slice(0, 220) })) } : null;
+  const d = b.dossier; if (s.dossier?.wissel) return; s.dossier = d && d.titel && Array.isArray(d.keuzes) && d.keuzes.length > 1 ? { titel: String(d.titel).slice(0, 80), tekst: String(d.tekst || '').slice(0, 420), keuzes: d.keuzes.slice(0, 3).map(k => ({ label: String(k.label || '').slice(0, 90), effect: netjesEffect(k.effect), uitkomst: String(k.uitkomst || '').slice(0, 220) })) } : null;
 }
 // Ministers die hun eigen ding doen.
 function eigenzinnig(G, s, W) {
   const c = G.landen[s.land];
   for (const p in c.ministers) { const m = c.ministers[p]; m.trouw = klem(m.trouw + rnd(-2, 1.2) + (c.gaven.includes('trouw') ? 0.6 : 0) + (m.karakter === 'loyalist' ? 0.8 : m.karakter === 'opportunist' ? -0.8 : 0), 0, 100);
-    if (m.trouw < 32 && kans(0.14)) {
+    if (m.trouw < 32 ? kans(0.14) : kans(0.012)) {
       const geheim = s.bevelen.find(b => ['sabotage', 'spioneer'].includes(b.t) || b.geheim || (b.t === 'vrij' && /geheim|stiekem|sabot|spion|undercover|infiltr/i.test(b.tekst))), gd = geheim && (geheim.doel || geheim.over); const v = s.advies[p]?.voorstel;
       if (geheim && ['int', 'def', 'bui'].includes(p)) { verslag(G, s.land, `Er is gelekt uit je kabinet. ${m.naam} was de laatste die het dossier in handen had.`, 'alarm'); relErbij(G, s.land, gd, -10); meld(G, `Lek in ${naam(s.land)}`, `Een bron binnen de regering: “${beschrijf(geheim)}.”`, 'spionage', [s.land, gd].filter(Boolean), 4); if (gd) raak(G, W, s.land, gd, 34, `Gelekt document van ${het(s.land)}: ${beschrijf(geheim)}.`); }
       else if (v && !['oorlog', 'kern', 'alliantie'].includes(v.t)) { verslag(G, s.land, `${m.naam} wachtte niet op jou en deed het zelf: ${beschrijf(v)}.`, 'alarm'); voerUit(G, s.land, v, W); }
@@ -561,7 +569,7 @@ function eigenzinnig(G, s, W) {
 
 // ---------- score ----------
 function invloed(G, iso) { if (!bestaat(G, iso)) return 0; const p = G.pacten.filter(x => x.a === iso || x.b === iso);
-  return Math.sqrt(bbpTotaal(G, iso)) * 0.8 + Math.sqrt(macht(G, iso)) * 1.6 + p.filter(x => x.t === 'handel').length * 1.2 + p.filter(x => x.t === 'alliantie').length * 2.5 + vazallen(G, iso).length * 6 + bezittingen(G, iso).length * 4 + G.landen[iso].stab * 0.12 + G.landen[iso].steun * 0.08; }
+  return Math.sqrt(bbpTotaal(G, iso)) * 0.8 + Math.sqrt(macht(G, iso)) * 1.6 + p.filter(x => x.t === 'handel').length * 1.2 + p.filter(x => x.t === 'alliantie').length * 2.5 + vazallen(G, iso).length * 6 + bezittingen(G, iso).length * 4 + GB.veroverd(G, iso).length * 1.5 - GB.verlies(G, iso) * 12 + G.landen[iso].stab * 0.12 + G.landen[iso].steun * 0.08; }
 function voortgang(G, s) {
   if (!s.land) return 0; const c = G.landen[s.land], n = doelN(G, s.doel); let x = 0; const gezag = vazallen(G, s.land).length + bezittingen(G, s.land).filter(k => !G.landen[k].kolonie).length;
   if (s.doel === 'economie') x = (bbpTotaal(G, s.land) / s.start.bbp - 1) / ((c.trend + 1.2) / 100 * Math.max(G.regels.duur || 48, 24) / 12 * (s.behaald ? 0.6 : 1)); if (s.doel === 'web') x = s.stats.deals / n; if (s.doel === 'veroveraar') x = (gezag - (s.start.gezagvrij ??= gezag)) / n;
@@ -581,18 +589,20 @@ function zicht(G, pid) {
     tijd: { id: G.tijdperk, naam: T(G).naam, jaar: T(G).jaar, maand: T(G).maand, namen: T(G).namen, intro: T(G).intro }, facties: G.facties, crisis: G.crisis && { titel: G.crisis.titel, tekst: G.crisis.tekst, druk: Math.round(G.crisis.druk) },
     code: G.code, fase: G.fase, maand: G.maand, datum: datum(G.maand), regels: G.regels, host: G.host, ik: pid, spanning: Math.round(G.spanning), deadline: G.deadline || null,
     spelers: Object.entries(G.spelers).map(([k, s]) => ({ id: k, naam: s.naam, land: s.land, klaar: s.klaar, online: s.online, score: score(G, s), doel: klaar ? DOELEN[s.doel]?.t : undefined, gehaald: klaar ? voortgang(G, s) >= 1 : undefined, behaald: klaar ? s.behaald : undefined, ideo: s.land ? G.landen[s.land].ideo : null })),
-    landen, pacten: G.pacten, sancties: G.sancties, oorlogen: G.oorlogen.map(w => ({ ...w, front: Math.round(w.front), dood: Math.round(w.dood) })),
+    landen, pacten: G.pacten, sancties: G.sancties, prov: G.prov, oorlogen: G.oorlogen.map(w => ({ ...w, wens: undefined, schild: undefined, genomen: (w.genomen || []).slice(-8), slag: (w.slag || []).map(s => ({ ...s, v: Math.round(s.v), oud: Math.round(s.oud || 0) })), kwijt: { a: Math.round(100 * GB.kwijt(G, w, 'a')), b: Math.round(100 * GB.kwijt(G, w, 'b')) }, mijnwens: iso && kant(w, iso) ? w.wens?.[kant(w, iso)] : undefined, front: Math.round(w.front), dood: Math.round(w.dood) })),
     troepen: Object.entries(G.troepen).flatMap(([v, o]) => Object.entries(o).map(([n, x]) => ({ van: v, naar: n, n: v === iso ? x : +(+x).toPrecision(1) }))),
     nieuws: G.nieuws.slice(-60), krant: G.krant, gesch: G.geschiedenis.slice(-60),
     mij: c ? { land: iso, reg: c.reg, kas: c.kas, schuld: c.schuld, saldo: c.saldo ?? 0, bbp: c.bbp, bbpt: bbpTotaal(G, iso), pop: c.pop, stab: r1(c.stab), steun: r1(c.steun), infl: r1(c.infl), rente: c.rente, groei: r1(c.groei), leger: c.leger, vrij: c.leger - elders(G, iso), intel: Math.round(c.intel), contra: Math.round(c.contra), kern: c.kern, heer: c.heer, bel: c.bel, bud: c.bud,
-      ministers: Object.fromEntries(Object.entries(c.ministers).map(([p, m]) => [p, { ...m, ken: undefined, herinner: undefined, band: Object.entries(m.band || {}).map(([q, w]) => ({ met: c.ministers[q]?.naam, w })), trouw: m.trouw > 70 ? 'hoog' : m.trouw > 45 ? 'redelijk' : m.trouw > 28 ? 'laag' : 'kritiek', uitleg: KARAKTERS[m.karakter], advies: ik.advies[p] }])), bank: c.bank, projecten: c.projecten || [], uitvindingen: c.uitvindingen || [], ideo: c.ideo, aanhang: Object.fromEntries(Object.entries(c.aanhang).map(([k, v]) => [k, Math.round(v)])), tekort: c.tekort || [], leveranciers: Object.fromEntries((c.tekort || []).concat(['uranium']).map(x => [x, [...(TD.bronnen(G, x) || [])].filter(k => bestaat(G, k) && k !== iso).sort((p, q) => rel(G, iso, q) - rel(G, iso, p)).slice(0, 4)])), uranium: heeftStof(G, iso, 'uranium'), atoom: c.atoom ? { fase: c.atoom.fase, van: ATOOM.length, naam: ATOOM[c.atoom.fase][0] } : null, codes: c.codes || null,
-      casus: Object.entries(c.casus).map(([k, m]) => ({ op: k, m, klaar: m <= G.maand })), netten: Object.entries(c.net).filter(([, x]) => x.n).map(([k, x]) => ({ land: k, n: x.n, t: NET[x.n] })), ...require('./verhaal').zicht(G, ik),
-      bevelen: ik.bevelen.map(b => ({ ...b, tekst: beschrijf(b) })), max: G.regels.bevelen || MAX_BEVELEN, klaar: ik.klaar, verslag: ik.verslag.slice(-40), dossier: ik.dossier, doel: { t: DOELEN[ik.doel].t, b: typeof DOELEN[ik.doel].b === 'function' ? DOELEN[ik.doel].b(doelN(G, ik.doel)) : DOELEN[ik.doel].b, v: voortgang(G, ik), af: ik.behaald }, gesprek: ik.gesprek, verkiezing: c.ideo !== 'democratie' ? null : ik.stats.verkiezing,
+      ministers: Object.fromEntries(Object.entries(c.ministers).map(([p, m]) => [p, { ...m, ken: undefined, kar: undefined, herinner: undefined, band: Object.entries(m.band || {}).map(([q, w]) => ({ met: c.ministers[q]?.naam, w })), trouw: m.trouw > 70 ? 'hoog' : m.trouw > 45 ? 'redelijk' : m.trouw > 28 ? 'laag' : 'kritiek', uitleg: KARAKTERS[m.karakter], advies: ik.advies[p] }])), bank: c.bank, projecten: c.projecten || [], uitvindingen: c.uitvindingen || [], ideo: c.ideo, aanhang: Object.fromEntries(Object.entries(c.aanhang).map(([k, v]) => [k, Math.round(v)])), tekort: c.tekort || [], leveranciers: Object.fromEntries((c.tekort || []).concat(['uranium']).map(x => [x, [...(TD.bronnen(G, x) || [])].filter(k => bestaat(G, k) && k !== iso).sort((p, q) => rel(G, iso, q) - rel(G, iso, p)).slice(0, 4)])), uranium: heeftStof(G, iso, 'uranium'), atoom: c.atoom ? { fase: c.atoom.fase, van: ATOOM.length, naam: ATOOM[c.atoom.fase][0] } : null, codes: c.codes || null,
+      casus: Object.entries(c.casus).map(([k, m]) => ({ op: k, m, klaar: m <= G.maand })), netten: Object.entries(c.net).filter(([, x]) => x.n).map(([k, x]) => ({ land: k, n: x.n, t: NET[x.n] })), ...require('./verhaal').zicht(G, ik), ...require('./karakters').zicht(G, ik), veroverd: GB.veroverd(G, iso), verloren_: GB.echte(iso).filter(p => G.prov[p]),
+      bevelen: ik.bevelen.map(b => ({ ...b, tekst: beschrijf(b) })), max: G.regels.bevelen || MAX_BEVELEN, klaar: ik.klaar, verslag: ik.verslag.slice(-40), dossier: ik.dossier, leest: !!ik.leest, doel: { t: DOELEN[ik.doel].t, b: typeof DOELEN[ik.doel].b === 'function' ? DOELEN[ik.doel].b(doelN(G, ik.doel)) : DOELEN[ik.doel].b, v: voortgang(G, ik), af: ik.behaald }, gesprek: ik.gesprek, verkiezing: c.ideo !== 'democratie' ? null : ik.stats.verkiezing,
       voorstellen: G.voorstellen.filter(v => v.naar === iso), uit: G.voorstellen.filter(v => v.van === iso),
       spionage: Object.values(G.spelers).filter(s => s.land && s.land !== iso && net(G, iso, s.land) >= 3).map(s => ({ land: s.land, bevelen: s.bevelen.map(beschrijf) })) } : null,
     verloren: ik && !iso ? ik.verloren || null : null,
   };
 }
 
-module.exports = { ruimOp, zetTijdperk, factieVan, tekorten, heeftStof, heeftAanleiding, atoomTik, startAtoom, net, betraptOp, geheimVondst, schuifIdeo, wisselIdeo, nieuwDoel, band, zoekLijst, bevrijd, kopieer, biedAan, verklaarOorlog, KEN, EFFNU, EIND, IDEO, T, TD, metTijd: TD.metTijd, vazallen, bezittingen, rnd, sl, schuifBegroting, bankActie, startProject, nieuwSpel, neemLand, valideer, voerUit, beschrijf, vecht, economie, bankBeslist, regelReactie, regelBriefing, pasBriefingToe, pasEffectToe, eigenzinnig, beantwoord, zicht, score, invloed, voortgang, maakMinister, maakBank,
+module.exports = { ww, GB, ruimOp, zetTijdperk, factieVan, tekorten, heeftStof, heeftAanleiding, atoomTik, startAtoom, net, betraptOp, geheimVondst, schuifIdeo, wisselIdeo, nieuwDoel, band, zoekLijst, bevrijd, kopieer, biedAan, verklaarOorlog, KEN, EFFNU, EIND, IDEO, T, TD, metTijd: TD.metTijd, vazallen, bezittingen, rnd, sl, schuifBegroting, bankActie, startProject, nieuwSpel, neemLand, valideer, voerUit, beschrijf, vecht, economie, bankBeslist, regelReactie, regelBriefing, pasBriefingToe, pasEffectToe, eigenzinnig, beantwoord, zicht, score, invloed, voortgang, maakMinister, maakBank,
   rel, relErbij, bond, bestaat, macht, buren, inOorlog, oorlogTussen, kant, spelerVan, verslag, meld, onthoud, datum, naam, het, Het, geld, getal, zoekLand, klem, kans, kies, id, zoekIndex, POSTEN, KARAKTERS, SABOTAGE, DOELEN, MAX_BEVELEN, netjesEffect };
+
+GB.met(module.exports);

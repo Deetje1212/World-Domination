@@ -28,8 +28,11 @@ function molTik(G, W, s) {
   if (!s.mol) { if (G.maand - s.start.maand > 6 && kans(0.05)) { const p = Object.keys(M).sort((a, b) => M[a].trouw - M[b].trouw)[0]; if (M[p].trouw < 58) { const v = Object.keys(G.landen).filter(k => k !== s.land && bestaat(G, k) && !E.bond(G, k, s.land) && G.landen[k].intel >= 40).sort((a, b) => E.rel(G, s.land, a) - E.rel(G, s.land, b))[0]; s.mol = { post: p, voor: v, sinds: G.maand }; s.aanwijzingen = []; s.doorzocht = {}; } } return; }
   if (G.maand - s.mol.sinds < 2 || !kans(0.3)) return; const m = M[s.mol.post]; const S2 = spelerVan(G, s.mol.voor); const b = s.bevelen.length ? kies(s.bevelen) : null;
   if (b) { E.relErbij(G, s.mol.voor, s.land, -4); if (S2) verslag(G, s.mol.voor, `Je mol in ${het(s.land)} fluistert: “${E.beschrijf(b).slice(0, 160)}”`, 'goed'); }
-  const over = Object.keys(E.KEN).filter(k => !s.aanwijzingen.some(a => a.k === k)); let tekst = 'Er is opnieuw gelekt uit je kabinet.';
-  if (over.length && kans(0.75)) { const k = kies(over), vals = kans(0.14), v = vals ? kies(E.KEN[k]) : m.ken[k]; s.aanwijzingen.push({ k, v, tekst: SPOOR[k][v], m: G.maand }); tekst += ` ${SPOOR[k][v]} Het spoor hangt op het bord bij Binnenlandse Zaken.`; }
+  lekSpoor(G, s, 0.75);
+}
+function lekSpoor(G, s, p = 1) {
+  const c = G.landen[s.land], m = s.mol && c.ministers[s.mol.post]; if (!m) return; const over = Object.keys(E.KEN).filter(k => !s.aanwijzingen.some(a => a.k === k)); let tekst = 'Er is opnieuw gelekt uit je kabinet.';
+  if (over.length && kans(p)) { const k = kies(over), vals = kans(0.14), v = vals ? kies(E.KEN[k]) : m.ken[k]; s.aanwijzingen.push({ k, v, tekst: SPOOR[k][v], m: G.maand }); tekst += ` ${SPOOR[k][v]} Het spoor hangt op het bord bij Binnenlandse Zaken.`; }
   verslag(G, s.land, tekst, 'alarm'); c.steun = klem(c.steun - 1.5, 0, 100);
 }
 function doorzoek(G, s, post) { const m = G.landen[s.land].ministers[post]; if (!m) return { fout: 'Onbekend.' }; if (s.zoekmaand === G.maand) return { fout: 'Eén huiszoeking per maand, anders ruikt iedereen onraad.' }; const af = s.doorzocht[post] ??= {}, over = Object.keys(E.KEN).filter(k => !(k in af)); if (!over.length) return { fout: 'Hier valt niets nieuws meer te vinden.' }; s.zoekmaand = G.maand; const k = kies(over); af[k] = m.ken[k]; let t = `Je dienst doorzocht het kantoor van ${m.naam}. ${KENNAAM[k]}: ${m.ken[k]}.`; if (kans(0.25)) { m.trouw = klem(m.trouw - 9, 0, 100); m.herinner.push('mijn kantoor werd stiekem doorzocht'); t += ' Er is iemand gezien. Je minister weet het.'; } return { tekst: t }; }
@@ -110,12 +113,23 @@ function tijdlijn(G, W) {
     if (d.e) E.pasEffectToe(G, e.van, d.e, { steun: 30, stab: 30, leger: 10, intel: 10, spanning: 20 }); if (d.e?.stab) G.landen[e.van].stab0 = klem(G.landen[e.van].stab0 + d.e.stab * 0.5, 20, 90); if (d.ideo) E.schuifIdeo(G, e.van, ...d.ideo); if (d.los) { const h = G.landen[e.van].heer; G.landen[e.van].heer = null; if (h && !spelerVan(G, h) && kans(0.8)) { G.landen[h].casus[e.van] = G.maand; E.voerUit(G, h, { t: 'oorlog', doel: e.van, inzet: 'vazal' }, W); } }
     if (d.t) { if (d.t === 'oorlog') G.landen[e.van].casus[doel] = G.maand; if (d.t === 'factie') { E.biedAan(G, [], 'factie', e.van, doel); const v = G.voorstellen.find(v => v.t === 'factie' && v.van === e.van && v.naar === doel); if (v && !spelerVan(G, doel)) E.beantwoord(G, v.id, true); } else E.voerUit(G, e.van, { ...d, verrassing: false }, W); }
   }
-  for (const k in G.landen) { const c = G.landen[k]; if (!bestaat(G, k) || spelerVan(G, k)) continue; for (const d in c.casus) if (c.casus[d] <= G.maand) { if (bestaat(G, d) && !E.oorlogTussen(G, k, d) && !E.bond(G, k, d) && kans(0.7)) E.voerUit(G, k, { t: 'oorlog', doel: d, inzet: 'herstel' }, W); delete c.casus[d]; } }
+  for (const k in G.landen) { const c = G.landen[k]; if (!bestaat(G, k) || spelerVan(G, k)) continue; for (const d in c.casus) if (c.casus[d] <= G.maand) { if (bestaat(G, d) && !E.oorlogTussen(G, k, d) && !E.bond(G, k, d) && kans(0.7)) E.voerUit(G, k, { t: 'oorlog', doel: d, inzet: E.macht(G, k) > E.macht(G, d) * 4 && c.ideo !== 'democratie' ? 'annexeren' : 'gebied' }, W); delete c.casus[d]; } }
+  ambities(G);
   // een oorlogsplan blijft zelden helemaal geheim
   for (const s of S(G)) { const c = G.landen[s.land]; for (const d in c.casus) if (c.casus[d] > G.maand && bestaat(G, d) && kans(0.18)) { const tk = `Er zijn aanwijzingen dat ${het(s.land)} een oorlog voorbereidt.`; W.push({ van: s.land, naar: d, gewicht: 46, tekst: tk, mil: true }); verslag(G, d, tk + ' Je hebt nog tijd.', 'alarm'); } }
 }
+// AI-landen met honger. Ze vallen enkel aan als er een echte vete is, als ze sterker zijn, en na maanden voorbereiding.
+const DURF = { democratie: 0.15, monarchie: 0.8, junta: 1, communisme: 1, fascisme: 1.9 };
+function ambities(G) {
+  if (G.maand < 3 || G.regels.agressie === 0) return; const K = [];
+  for (const a in G.landen) { const c = G.landen[a]; if (!bestaat(G, a) || spelerVan(G, a) || c.heer || c.leger < 15 || c.stab < 38 || Object.keys(c.casus).length || E.inOorlog(G, a).length) continue;
+    for (const b of E.buren(a)) { if (!bestaat(G, b) || E.bond(G, a, b)) continue; const r = E.rel(G, a, b); if (r > -42) continue; const D = G.landen[b], steun = E.factieVan(G, b)?.leden.filter(x => x !== b).reduce((t, x) => t + E.macht(G, x), 0) || 0, sterk = E.macht(G, a) / Math.max(1, E.macht(G, b) + steun * 0.35 + (D.heer && bestaat(G, D.heer) ? E.macht(G, D.heer) * 0.6 : 0)); if (sterk < 1.35 || (D.kern && !c.kern) || (D.kern && c.kern && sterk < 6)) continue; K.push({ a, b, g: (-r - 35) * Math.min(3, sterk) * DURF[c.ideo] * (c.kas < 0 ? 0.5 : 1) * (G.sancties.some(s => s.op === a) ? 0.75 : 1) }); } }
+  if (!K.length || !kans(klem(0.02 + G.spanning / 900 + Math.min(0.05, K.length * 0.004), 0, 0.14) * (G.regels.agressie ?? 1) * (G.tijdperk === 'heden' ? 0.5 : 1))) return; let t = Math.random() * K.reduce((s, k) => s + k.g, 0), x = K[0]; for (const k of K) { t -= k.g; if (t <= 0) { x = k; break; } }
+  G.landen[x.a].casus[x.b] = G.maand + 4 + Math.floor(Math.random() * 3); (G.troepen[x.a] ??= {})[x.b] = +(G.landen[x.a].leger * 0.45).toFixed(2); G.spanning = klem(G.spanning + 4, 0, 100); const tk = `${Het(x.a)} ${E.ww(x.a, 'trekt', 'trekken')} troepen samen aan de grens met ${het(x.b)} en ${E.ww(x.a, 'praat', 'praten')} luid over oud onrecht.`; meld(G, `Wapengekletter tussen ${naam(x.a)} en ${naam(x.b)}`, tk, 'leger', [x.a, x.b], 5); verslag(G, x.b, tk + ' Dit ruikt naar oorlog.', 'alarm'); E.onthoud(G, x.b, tk); E.relErbij(G, x.a, x.b, -8);
+}
 const tikVroeg = (G, W) => tijdlijn(G, W);
-function tikLaat(G, W) {
+function tikLaat(G, W, punten) {
+  require('./karakters').tik(G, W, punten);
   for (const k in G.landen) if (bestaat(G, k) && (G.landen[k].atoom || G.landen[k].kern)) E.atoomTik(G, W, k); crisisTik(G); raadTik(G, W);
   for (const s of S(G)) {
     koersTik(G, s); molTik(G, W, s); if (s.gast && s.gast.m < G.maand) { verslag(G, s.land, `${s.gast.naam}, ${s.gast.rol}, is vertrokken. ${s.gast.beurten ? 'Het gesprek bleef onaf.' : 'Niemand kwam hem halen.'}`, 'slecht'); s.gast = null; } if (!s.gast && kans(0.42)) { nieuweGast(G, s); s.gast.m = G.maand + 1; }
@@ -132,4 +146,4 @@ function zicht(G, s) {
 }
 // Eerst feiten, dan verhaal: zo ziet het geschiedenisboek eruit zonder AI.
 function boekRegels(G) { const per = {}; for (const k of G.kroniek) (per[TD.jaar(G, k.m)] ??= []).push(k); return { titel: `De wereld van ${T(G).kort}`, inleiding: T(G).intro, hoofdstukken: Object.entries(per).map(([j, l]) => ({ titel: j, tekst: l.sort((a, b) => b.z - a.z).slice(0, 9).sort((a, b) => a.m - b.m).map(k => `${E.datum(k.m)}. ${k.kop}. ${k.tekst}`).join('\n') })), slot: Object.values(G.spelers).filter(s => s.land).map(s => `${s.naam} leidde ${het(s.land)}.`).join(' ') }; }
-module.exports = { tikVroeg, tikLaat, zicht, gastWeg, nieuweGast, nieuwePers, doorzoek, beschuldig, vervang, geheim, eisAntwoord, verdrag, tekenVerdrag, schending, raad, koers, nieuweCrisis, boekRegels, S };
+module.exports = { lekSpoor, tikVroeg, tikLaat, zicht, gastWeg, nieuweGast, nieuwePers, doorzoek, beschuldig, vervang, geheim, eisAntwoord, verdrag, tekenVerdrag, schending, raad, koers, nieuweCrisis, boekRegels, S };
