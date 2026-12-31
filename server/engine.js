@@ -109,7 +109,7 @@ function nieuwSpel(code, tijdperk = 'heden') {
 }
 function zetTijdperk(G, tijdperk) {
   G.tijdperk = TIJD[tijdperk] ? tijdperk : 'heden'; const t = T(G);
-  Object.assign(G, { prov: {}, karakters: [], landen: {}, rel: {}, gebroken: {}, pacten: [], sancties: [], oorlogen: [], troepen: {}, voorstellen: [], verdragen: [], nieuws: [], krant: null, spanning: t.spanning, geschiedenis: [], kroniek: [], crisis: null, raad: null, boek: null, gebeurd: [],
+  Object.assign(G, { prov: {}, karakters: [], landen: {}, rel: {}, gebroken: {}, pacten: [], sancties: [], oorlogen: [], troepen: {}, voorstellen: [], verdragen: [], raden: [], bezoeken: [], nieuws: [], krant: null, spanning: t.spanning, geschiedenis: [], kroniek: [], crisis: null, raad: null, boek: null, gebeurd: [],
     facties: t.facties.map(f => ({ ...f, leden: [...f.leden] })) });
   for (const iso in LANDEN) {
     const l = LANDEN[iso], h = G.tijdperk === 'heden'; const pop = h ? l.pop : t.pop[iso] ?? l.pop * t.popf, bbp = h ? l.bbp : t.bbp[iso] ?? Math.max(0.002, pop * (t.pc[l.cont] ?? 1) * 0.85), pc = bbp / Math.max(pop, 1e-4) * t.pcf, ideo = t.ideologie[iso];
@@ -134,8 +134,8 @@ function neemLand(G, speler, iso) {
   Object.assign(speler, { gast: null, pers: null, mol: null, aanwijzingen: [], doorzocht: {}, geheimen: [], eisen: [], dossier: null, behaald: 0, gehad: [] });
   speler.stats = { deals: 0, geheim: 0, bekeerd: 0, verkiezing: G.maand + Math.round(rnd(14, 22)) }; speler.start = { bbp: bbpTotaal(G, iso), schuld: G.landen[iso].schuld, invloed: invloed(G, iso), maand: G.maand, gezag: vazallen(G, iso).length + bezittingen(G, iso).length };
   G.landen[iso].tekort = tekorten(G, iso); nieuwDoel(G, speler);
-  bemanKabinet(G, iso);
-  speler.briefing = regelBriefing(G, iso); pasBriefingToe(G, speler, speler.briefing);
+  bemanKabinet(G, iso); require('./instellingen').zorg(G, iso);
+  speler.opbezoek = null; speler.briefing = regelBriefing(G, iso); pasBriefingToe(G, speler, speler.briefing);
 }
 
 // ---------- acties ----------
@@ -344,6 +344,7 @@ function operatie(G, W, van, a) {
   if (s && G.maand - (N.sab ?? -9) < 4) return verslag(G, van, `Na de vorige operatie zoekt heel ${het(d)} naar jullie. Wacht nog even.`, 'slecht'); N.sab = G.maand;
   const lukt = kans(klem(0.42 + (mijn - hun) / 160, 0.1, 0.78)), betrapt = kans(klem(0.34 + (hun - mijn) / 170 - dek, 0.08, 0.8)), kr = lukt ? 0.6 + mijn / 250 : 0;
   if (lukt) {
+    if (a.soort !== 'desinformatie' && a.soort !== 'cyber') litteken(G, d, 'bom');
     if (a.soort === 'economie') { D.bbp *= 1 - 0.003 * kr; D.groei -= 0.7; } if (a.soort === 'leger') { D.leger *= 1 - 0.025 * kr; if (D.atoom) { D.atoom.klaar += 3; verslag(G, d, 'Het laboratorium van je atoomprogramma brandde uit. Maanden werk weg.', 'alarm'); } }
     if (a.soort === 'onrust') D.stab = klem(D.stab - 3.5 * kr, 0, 100); if (a.soort === 'desinformatie') D.steun = klem(D.steun - 5 * kr, 0, 100);
     if (a.soort === 'cyber') { const buit = Math.min(Math.max(0, D.kas) * 0.1, c.bbp * 0.002); D.kas -= buit; c.kas += buit; D.intel = klem(D.intel - 2, 5, 100); }
@@ -360,7 +361,7 @@ const GEHEIM = ['een geheime rekening van de regeringsleider in een bergstaatje'
 function geheimVondst(G, s, d) { if (s.geheimen.length >= 5) return; const g = { id: id(), over: d, tekst: kies(GEHEIM), m: G.maand }; s.geheimen.push(g); verslag(G, s.land, `Je bron in ${het(d)} vond bewijs van ${g.tekst}. Het ligt in de kluis bij Inlichtingen.`, 'goed'); }
 
 function kernaanval(G, W, van, d, vergelding) {
-  const c = G.landen[van], D = G.landen[d], A = Het(van), b = het(d); c.kern = Math.max(0, c.kern - 1); D.geraakt = G.maand;
+  const c = G.landen[van], D = G.landen[d], A = Het(van), b = het(d); c.kern = Math.max(0, c.kern - 1); D.geraakt = G.maand; litteken(G, d, 'atoom'); litteken(G, d, 'bom');
   D.bbp *= 0.75; D.pop *= 0.92; D.leger *= 0.65; D.stab = klem(D.stab - 28, 0, 100); c.stab = klem(c.stab - 15, 0, 100); G.spanning = 100;
   for (const k in G.landen) if (k !== van) relErbij(G, k, van, vergelding ? -15 : -55);
   const tk = `${A} ${ww(van, 'voert', 'voeren')} een kernaanval uit op ${b}.`; meld(G, vergelding ? `Vergelding: kernwapens op ${naam(d)}` : `Kernaanval op ${naam(d)}`, tk + ' De wereld staat stil.', 'kern', [van, d], 20); verslag(G, d, tk, 'alarm');
@@ -395,6 +396,7 @@ function vecht(G) {
 // Grote landen geven zich niet over na één verloren slag.
 const weerstand = (G, iso) => { const c = G.landen[iso]; return c.pop > 60 || c.leger0 > 320 ? 3 : c.pop > 12 || c.leger0 > 90 ? 2 : 1; };
 function eindOorlog(G, w, wint) {
+  if (w.dood > 25) { litteken(G, w.a, 'rouw'); litteken(G, w.b, 'rouw'); }
   G.oorlogen = G.oorlogen.filter(x => x !== w); if (G.troepen[w.a]) delete G.troepen[w.a][w.b]; if (G.troepen[w.b]) delete G.troepen[w.b][w.a]; G.spanning = klem(G.spanning - 6, 0, 100);
   G.voorstellen = G.voorstellen.filter(v => !(v.t === 'vrede' && sl(v.van, v.naar) === sl(w.a, w.b)));
   if (!wint) { relErbij(G, w.a, w.b, 15); meld(G, `Vrede tussen ${het(w.a)} en ${het(w.b)}`, `De wapens zwijgen na ${Math.max(1, G.maand - w.sinds)} maanden.`, 'diplomatie', [w.a, w.b], 6); return; }
@@ -439,7 +441,7 @@ function startProject(G, iso, p) {
   const e = netjesEffect(p.effect); let zwaar = 0; for (const k in e) if (k !== 'spanning' && (k === 'infl' ? e[k] < 0 : e[k] > 0)) zwaar += Math.abs(e[k]) / EFF[k]; const min = (uitv ? 9 : 3) + Math.round(zwaar * (uitv ? 7 : 5)); let n = Math.max(min, Math.min(+p.maanden || min, uitv ? 36 : 30)); if (uitv && c.gaven.includes('onderzoek')) n = Math.round(n * 0.75);
   c.projecten.push({ naam: String(p.naam).slice(0, 80), klaar: G.maand + n, sinds: G.maand, uitv, effect: e, tekst: String(p.resultaat || '').slice(0, 240) });
 }
-function projectenAf(G, iso) { const c = G.landen[iso]; if (!c.projecten?.length) return; for (const p of c.projecten.filter(p => p.klaar <= G.maand)) { if (c.bezet) continue; pasEffectToe(G, iso, p.effect); if (p.uitv && kans(0.2) && !p.pech) { p.pech = 1; p.klaar = G.maand + 3; verslag(G, iso, `De eerste proef met ${p.naam} mislukte. Je onderzoekers vragen nog drie maanden.`, 'slecht'); continue; } if (p.uitv) { (c.uitvindingen ??= []).push(p.naam); if (c.uitvindingen.length > 8) c.uitvindingen.shift(); } verslag(G, iso, `Project klaar: ${p.naam}. ${p.tekst}`, 'goed'); meld(G, `${naam(iso)} voltooit: ${p.naam}`, p.tekst || 'De regering knipt een lint door.', 'politiek', [iso], 4); } c.projecten = c.projecten.filter(p => p.klaar > G.maand); }
+function projectenAf(G, iso) { const c = G.landen[iso]; if (!c.projecten?.length) return; for (const p of c.projecten.filter(p => p.klaar <= G.maand)) { if (c.bezet) continue; pasEffectToe(G, iso, p.effect); if (p.uitv && kans(0.2) && !p.pech) { p.pech = 1; p.klaar = G.maand + 3; verslag(G, iso, `De eerste proef met ${p.naam} mislukte. Je onderzoekers vragen nog drie maanden.`, 'slecht'); continue; } if (p.uitv) { (c.uitvindingen ??= []).push(p.naam); if (c.uitvindingen.length > 8) c.uitvindingen.shift(); } c.af = (c.af || 0) + 1; verslag(G, iso, `Project klaar: ${p.naam}. ${p.tekst}`, 'goed'); meld(G, `${naam(iso)} voltooit: ${p.naam}`, p.tekst || 'De regering knipt een lint door.', 'politiek', [iso], 4); } c.projecten = c.projecten.filter(p => p.klaar > G.maand); }
 
 // ---------- maandelijkse economie ----------
 function economie(G) {
@@ -487,10 +489,12 @@ function wisselIdeo(G, iso, naar, door) {
   const f = factieVan(G, iso); if (f && f.leider !== iso && f.ideo !== naar && G.tijdperk !== 'heden' && kans(0.6)) { f.leden = f.leden.filter(x => x !== iso); } meld(G, `Omwenteling in ${naam(iso)}`, `${IDEO[oud]} maakt plaats voor ${IDEO[naar].toLowerCase()}. In de ambassades worden portretten vervangen.`, 'politiek', [iso], 8);
   for (const s of Object.values(G.spelers)) if (s.land && s.land !== iso && G.landen[s.land].ideo === naar && (rel(G, iso, s.land) > 0 || G.landen[iso].heer === s.land)) s.stats.bekeerd++;
 }
-function valRegering(G, s, hoe) {
-  const c = G.landen[s.land]; bemanKabinet(G, s.land); s.advies = {}; c.stab = klem(Math.max(c.stab, 38), 0, 100); c.steun = 48; c.kas *= 0.5; s.stats.gevallen = (s.stats.gevallen || 0) + 1;
-  verslag(G, s.land, hoe === 'verkiezing' ? 'Je verliest de verkiezingen. Je blijft achter de schermen aan de touwtjes trekken, maar het hele kabinet is vervangen en de kas half leeg.' : 'Staatsgreep. Je overleeft het, maar je kabinet niet. De halve schatkist is weg.', 'alarm');
-  meld(G, hoe === 'verkiezing' ? `Regering van ${het(s.land)} weggestemd` : `Staatsgreep in ${naam(s.land)}`, hoe === 'verkiezing' ? 'Een nieuw kabinet legt de eed af.' : 'Tanks in de hoofdstad, een nieuw kabinet aan de macht.', 'politiek', [s.land], 6);
+// Wat een land meemaakt, laat sporen na op het gebouw.
+const litteken = (G, l, k) => { if (G.landen[l]) (G.landen[l].litteken ??= {})[k] = G.maand; };
+function valRegering(G, s, hoe, eigen) {
+  const c = G.landen[s.land]; litteken(G, s.land, 'val'); for (const k of G.karakters) if (k.land === s.land && k.lijst) k.pop = klem(k.pop + 2, 5, 92); bemanKabinet(G, s.land); s.advies = {}; c.stab = klem(Math.max(c.stab, 38), 0, 100); c.steun = 48; c.kas *= 0.5; s.stats.gevallen = (s.stats.gevallen || 0) + 1;
+  verslag(G, s.land, eigen || hoe === 'verkiezing' ? eigen || 'Je verliest de verkiezingen. Je blijft achter de schermen aan de touwtjes trekken, maar het hele kabinet is vervangen en de kas half leeg.' : 'Staatsgreep. Je overleeft het, maar je kabinet niet. De halve schatkist is weg.', 'alarm');
+  meld(G, hoe !== 'staatsgreep' ? `Regering van ${het(s.land)} weggestemd` : `Staatsgreep in ${naam(s.land)}`, hoe !== 'staatsgreep' ? 'Een nieuw kabinet legt de eed af.' : 'Tanks in de hoofdstad, een nieuw kabinet aan de macht.', 'politiek', [s.land], 6);
 }
 
 // ---------- centrale bank ----------
@@ -594,7 +598,7 @@ function zicht(G, pid) {
     nieuws: G.nieuws.slice(-60), krant: G.krant, gesch: G.geschiedenis.slice(-60),
     mij: c ? { land: iso, reg: c.reg, kas: c.kas, schuld: c.schuld, saldo: c.saldo ?? 0, bbp: c.bbp, bbpt: bbpTotaal(G, iso), pop: c.pop, stab: r1(c.stab), steun: r1(c.steun), infl: r1(c.infl), rente: c.rente, groei: r1(c.groei), leger: c.leger, vrij: c.leger - elders(G, iso), intel: Math.round(c.intel), contra: Math.round(c.contra), kern: c.kern, heer: c.heer, bel: c.bel, bud: c.bud,
       ministers: Object.fromEntries(Object.entries(c.ministers).map(([p, m]) => [p, { ...m, ken: undefined, kar: undefined, herinner: undefined, band: Object.entries(m.band || {}).map(([q, w]) => ({ met: c.ministers[q]?.naam, w })), trouw: m.trouw > 70 ? 'hoog' : m.trouw > 45 ? 'redelijk' : m.trouw > 28 ? 'laag' : 'kritiek', uitleg: KARAKTERS[m.karakter], advies: ik.advies[p] }])), bank: c.bank, projecten: c.projecten || [], uitvindingen: c.uitvindingen || [], ideo: c.ideo, aanhang: Object.fromEntries(Object.entries(c.aanhang).map(([k, v]) => [k, Math.round(v)])), tekort: c.tekort || [], leveranciers: Object.fromEntries((c.tekort || []).concat(['uranium']).map(x => [x, [...(TD.bronnen(G, x) || [])].filter(k => bestaat(G, k) && k !== iso).sort((p, q) => rel(G, iso, q) - rel(G, iso, p)).slice(0, 4)])), uranium: heeftStof(G, iso, 'uranium'), atoom: c.atoom ? { fase: c.atoom.fase, van: ATOOM.length, naam: ATOOM[c.atoom.fase][0] } : null, codes: c.codes || null,
-      casus: Object.entries(c.casus).map(([k, m]) => ({ op: k, m, klaar: m <= G.maand, sinds: c.casusm?.[k] ?? m - 3 })), netten: Object.entries(c.net).filter(([, x]) => x.n).map(([k, x]) => ({ land: k, n: x.n, t: NET[x.n] })), ...require('./verhaal').zicht(G, ik), ...require('./karakters').zicht(G, ik), veroverd: GB.veroverd(G, iso), verloren_: GB.echte(iso).filter(p => G.prov[p]),
+      casus: Object.entries(c.casus).map(([k, m]) => ({ op: k, m, klaar: m <= G.maand, sinds: c.casusm?.[k] ?? m - 3 })), netten: Object.entries(c.net).filter(([, x]) => x.n).map(([k, x]) => ({ land: k, n: x.n, t: NET[x.n] })), ...require('./verhaal').zicht(G, ik), ...require('./karakters').zicht(G, ik), ...require('./instellingen').zicht(G, ik), ...require('./raden').zicht(G, ik), ...require('./huis').zicht(G, ik), veroverd: GB.veroverd(G, iso), verloren_: GB.echte(iso).filter(p => G.prov[p]),
       bevelen: ik.bevelen.map(b => ({ ...b, tekst: beschrijf(b) })), max: G.regels.bevelen || MAX_BEVELEN, klaar: ik.klaar, verslag: ik.verslag.slice(-40), dossier: ik.dossier, leest: !!ik.leest, doel: { t: DOELEN[ik.doel].t, b: typeof DOELEN[ik.doel].b === 'function' ? DOELEN[ik.doel].b(doelN(G, ik.doel)) : DOELEN[ik.doel].b, v: voortgang(G, ik), af: ik.behaald }, gesprek: ik.gesprek, verkiezing: c.ideo !== 'democratie' ? null : ik.stats.verkiezing,
       voorstellen: G.voorstellen.filter(v => v.naar === iso), uit: G.voorstellen.filter(v => v.van === iso),
       spionage: Object.values(G.spelers).filter(s => s.land && s.land !== iso && net(G, iso, s.land) >= 3).map(s => ({ land: s.land, bevelen: s.bevelen.map(beschrijf) })) } : null,
@@ -602,7 +606,7 @@ function zicht(G, pid) {
   };
 }
 
-module.exports = { ww, GB, ruimOp, zetTijdperk, factieVan, tekorten, heeftStof, heeftAanleiding, atoomTik, startAtoom, net, betraptOp, geheimVondst, schuifIdeo, wisselIdeo, nieuwDoel, band, zoekLijst, bevrijd, kopieer, biedAan, verklaarOorlog, KEN, EFFNU, EIND, IDEO, T, TD, metTijd: TD.metTijd, vazallen, bezittingen, rnd, sl, schuifBegroting, bankActie, startProject, nieuwSpel, neemLand, valideer, voerUit, beschrijf, vecht, economie, bankBeslist, regelReactie, regelBriefing, pasBriefingToe, pasEffectToe, eigenzinnig, beantwoord, zicht, score, invloed, voortgang, maakMinister, maakBank,
+module.exports = { valRegering, litteken, ww, GB, ruimOp, zetTijdperk, factieVan, tekorten, heeftStof, heeftAanleiding, atoomTik, startAtoom, net, betraptOp, geheimVondst, schuifIdeo, wisselIdeo, nieuwDoel, band, zoekLijst, bevrijd, kopieer, biedAan, verklaarOorlog, KEN, EFFNU, EIND, IDEO, T, TD, metTijd: TD.metTijd, vazallen, bezittingen, rnd, sl, schuifBegroting, bankActie, startProject, nieuwSpel, neemLand, valideer, voerUit, beschrijf, vecht, economie, bankBeslist, regelReactie, regelBriefing, pasBriefingToe, pasEffectToe, eigenzinnig, beantwoord, zicht, score, invloed, voortgang, maakMinister, maakBank,
   rel, relErbij, bond, bestaat, macht, buren, inOorlog, oorlogTussen, kant, spelerVan, verslag, meld, onthoud, datum, naam, het, Het, geld, getal, zoekLand, klem, kans, kies, id, zoekIndex, POSTEN, KARAKTERS, SABOTAGE, DOELEN, MAX_BEVELEN, netjesEffect };
 
 GB.met(module.exports);

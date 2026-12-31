@@ -1,0 +1,55 @@
+// Raden die landen zelf oprichten en bijeenroepen. Elke raad vergadert in het raadsgebouw aan het einde van de straat.
+const E = require('./engine'); const { klem, kans, kies, id, naam, het, Het, verslag, meld, bestaat, spelerVan } = E;
+const MAX_LEDEN = 12, S = G => Object.values(G.spelers).filter(s => s.land); const lijst = G => G.raden ??= [];
+const landenIn = t => { const L = E.zoekLijst(), laag = ' ' + String(t).toLowerCase().replace(/[.,;:!?()]/g, ' ') + ' ', uit = new Set(); for (const n of Object.keys(L).filter(n => n.length > 3 && laag.includes(' ' + n)).sort((a, b) => b.length - a.length)) uit.add(L[n]); return [...uit]; };
+const mijnRaad = (G, s, i) => lijst(G).find(r => r.id === i && r.leden.includes(s.land));
+function sticht(G, s, d) {
+  const nm = String(d.naam || '').trim().slice(0, 50), doel = String(d.doel || '').trim().slice(0, 240); if (nm.length < 3) return { fout: 'Geef je raad een naam.' }; if (doel.length < 8) return { fout: 'Schrijf waarvoor de raad dient.' };
+  if (lijst(G).filter(r => r.van === s.land).length >= 2) return { fout: 'Je leidt al twee raden. Hef er eerst een op.' }; if (G.raden.length >= 14) return { fout: 'De wereld heeft al genoeg raden.' }; if (G.raden.some(r => r.naam.toLowerCase() === nm.toLowerCase())) return { fout: 'Die naam bestaat al.' };
+  const wie = landenIn(d.wie || '').filter(l => l !== s.land && bestaat(G, l)).slice(0, MAX_LEDEN - 1); if (!wie.length) return { fout: 'Noem minstens één land om uit te nodigen.' };
+  const r = { id: id(), naam: nm, doel, van: s.land, leden: [s.land], uitn: [], zit: null, uit: [], m: G.maand, rust: 0 }; G.raden.push(r); nodig(G, r, wie); meld(G, `${Het(s.land)} richt een raad op: ${nm}`, doel, 'diplomatie', [s.land], 4); return { tekst: `${nm} is opgericht. De uitnodigingen zijn de deur uit: ${wie.map(naam).join(', ')}.` };
+}
+function nodig(G, r, wie) { for (const l of wie) if (!r.leden.includes(l) && !r.uitn.includes(l) && r.leden.length + r.uitn.length < MAX_LEDEN) { r.uitn.push(l); verslag(G, l, `${Het(r.van)} nodigt je uit voor een raad: ${r.naam}. Antwoord in het raadsgebouw.`, 'voorstel'); } }
+function doe(G, s, d) {
+  if (d.wat === 'sticht') return sticht(G, s, d); const r = lijst(G).find(r => r.id === d.id); if (!r) return { fout: 'Deze raad bestaat niet meer.' };
+  if (d.wat === 'antwoord') { if (!r.uitn.includes(s.land)) return {}; r.uitn = r.uitn.filter(l => l !== s.land); if (d.ja) { r.leden.push(s.land); E.relErbij(G, r.van, s.land, 6); } verslag(G, r.van, `${Het(s.land)} ${d.ja ? `${E.ww(s.land, 'treedt', 'treden')} toe tot` : `${E.ww(s.land, 'bedankt', 'bedanken')} voor`} ${r.naam}.`, d.ja ? 'goed' : 'slecht'); return { tekst: d.ja ? 'Je krijgt een stoel, een naambordje en een karaf water.' : 'Je bedankt vriendelijk.' }; }
+  if (!r.leden.includes(s.land)) return { fout: 'Je bent geen lid van deze raad.' };
+  if (d.wat === 'nodig') { if (r.van !== s.land) return { fout: 'Enkel de oprichter nodigt landen uit.' }; const w = landenIn(d.wie || '').filter(l => bestaat(G, l) && !r.leden.includes(l) && !r.uitn.includes(l)); if (!w.length) return { fout: 'Noem een land dat nog geen lid is.' }; if (r.leden.length + r.uitn.length >= MAX_LEDEN) return { fout: 'De zaal is vol.' }; nodig(G, r, w); return { tekst: `Uitgenodigd: ${w.map(naam).join(', ')}.` }; }
+  if (d.wat === 'verlaat') { if (r.van === s.land) { G.raden = G.raden.filter(x => x !== r); for (const l of r.leden) if (l !== s.land) verslag(G, l, `${Het(s.land)} ${E.ww(s.land, 'heft', 'heffen')} ${r.naam} op.`, 'info'); return { tekst: `${r.naam} bestaat niet meer.` }; } r.leden = r.leden.filter(l => l !== s.land); return { tekst: `Je land verlaat ${r.naam}.` }; }
+  if (d.wat === 'roep') {
+    const tekst = String(d.tekst || '').trim().slice(0, 300); if (r.zit) return { fout: 'De raad zit al samen.' }; if (r.leden.length < 2) return { fout: 'Je zit nog alleen aan tafel. Wacht tot er iemand toetreedt.' }; if (r.rust > G.maand) return { fout: `De raad kan opnieuw samenkomen vanaf ${E.datum(r.rust)}.` }; if (tekst.length < 10) return { fout: 'Schrijf waarover de raad moet beslissen.' };
+    open(G, r, s.land, tekst); return { tekst: 'De leden zijn opgeroepen. Er wordt gestemd als de maand sluit.' };
+  }
+  if (d.wat === 'stem') { if (!r.zit || !['voor', 'tegen', 'onthouding'].includes(d.stem)) return { fout: 'De raad is niet in zitting.' }; r.zit.stem[s.land] = d.stem; return { tekst: 'Je stem is genoteerd.' }; }
+  return { fout: 'Onbekend.' };
+}
+function open(G, r, van, tekst) { const over = landenIn(tekst).filter(l => l !== van && bestaat(G, l)); r.zit = { tekst, van, over: over[0] || null, landen: over, stem: { [van]: 'voor' }, schuif: {}, woord: [], m: G.maand }; for (const l of r.leden) if (l !== van) verslag(G, l, `${r.naam} komt samen in het raadsgebouw. ${Het(van)} ${E.ww(van, 'stelt', 'stellen')} voor: “${tekst}”`, 'voorstel'); }
+const VIJANDIG = /sanctie|veroordeel|straf|boycot|embargo|uitsluit/i;
+const neiging = (G, r, l) => { const z = r.zit; let x = E.rel(G, l, z.van) * .6 + 6; if (z.over && z.over !== l) x += (VIJANDIG.test(z.tekst) ? -1 : .5) * E.rel(G, l, z.over) * .8; if (z.over === l) x += VIJANDIG.test(z.tekst) ? -90 : 15; if (z.over && VIJANDIG.test(z.tekst) && E.bond(G, l, z.over)) x -= 40; return klem(x + (z.schuif[l] || 0), -100, 100); };
+function besluit(G, r, W) {
+  const z = r.zit, st = {}; for (const l of r.leden) if (bestaat(G, l)) { if (z.stem[l]) st[l] = z.stem[l]; else if (spelerVan(G, l)) st[l] = 'onthouding'; else { const n = neiging(G, r, l) + (Math.random() - .5) * 26; st[l] = n > 5 ? 'voor' : n < -5 ? 'tegen' : 'onthouding'; } }
+  const ja = Object.keys(st).filter(l => st[l] === 'voor'), nee = Object.keys(st).filter(l => st[l] === 'tegen'), goed = ja.length > nee.length && ja.length > 1; let gevolg = ''; r.zit = null; r.rust = G.maand + 3;
+  if (goed) {
+    const T = z.tekst, doelwit = z.over && !ja.includes(z.over) ? z.over : null; // wie voor stemt, voert ook uit
+    if (VIJANDIG.test(T) && doelwit) { const d = ja.filter(l => l !== doelwit && !G.sancties.some(s => s.van === l && s.op === doelwit)); for (const l of d) { G.sancties.push({ van: l, op: doelwit, m: G.maand }); E.relErbij(G, l, doelwit, -14); } verslag(G, doelwit, `${r.naam} legt je sancties op. ${ja.length} landen doen mee.`, 'alarm'); W.push({ van: z.van, naar: doelwit, gewicht: 40, tekst: `${r.naam} legt sancties op aan ${het(doelwit)}.` }); gevolg = `Sancties tegen ${het(doelwit)}.`; }
+    else if (/vrede|bestand|wapenstilstand/i.test(T)) { let n = 0; for (const w of [...G.oorlogen]) if (z.landen.includes(w.a) || z.landen.includes(w.b) || (!z.landen.length && (ja.includes(w.a) || ja.includes(w.b)))) { const v = spelerVan(G, w.a) ? w.a : w.b, o = v === w.a ? w.b : w.a; if (!spelerVan(G, w.a) && !spelerVan(G, w.b) && !kans(.55)) continue; E.biedAan(G, [], 'vrede', o, v); const q = G.voorstellen.find(q => q.t === 'vrede' && q.van === o && q.naar === v); if (q && !spelerVan(G, v)) E.beantwoord(G, q.id, true); n++; } gevolg = n ? 'Er ligt een vredesvoorstel op tafel.' : 'De strijdende partijen luisteren nog niet.'; G.spanning = klem(G.spanning - 5, 0, 100); }
+    else if (/handel|markt|munt|tol|invoer|uitvoer/i.test(T)) { let n = 0; for (let i = 0; i < ja.length; i++) for (let j = i + 1; j < ja.length; j++) { const [a, b] = [ja[i], ja[j]]; if (n >= 4 || G.pacten.some(p => p.t === 'handel' && [p.a, p.b].includes(a) && [p.a, p.b].includes(b))) continue; G.pacten.push({ t: 'handel', a, b, m: G.maand }); E.relErbij(G, a, b, 5); n++; } gevolg = `${n} nieuwe handelsakkoorden tussen de leden.`; }
+    else if (/hulp|steun|help|geld|fonds/i.test(T) && z.over) { let t = 0; for (const l of ja) if (l !== z.over) { const b = Math.max(0, Math.min(G.landen[l].kas * .3, G.landen[l].bbp * .0008)); G.landen[l].kas -= b; t += b; E.relErbij(G, l, z.over, 8); } G.landen[z.over].kas += t; gevolg = `${Het(z.over)} ${E.ww(z.over, 'krijgt', 'krijgen')} ${E.geld(t)}.`; }
+    else { for (let i = 0; i < ja.length; i++) for (let j = i + 1; j < ja.length; j++) E.relErbij(G, ja[i], ja[j], 7); G.spanning = klem(G.spanning - 3, 0, 100); for (const l of ja) G.landen[l].stab = klem(G.landen[l].stab + 1, 0, 100); gevolg = 'De leden staan dichter bij elkaar.'; }
+    G.landen[z.van].steun = klem(G.landen[z.van].steun + 3, 0, 100);
+  } else G.landen[z.van].steun = klem(G.landen[z.van].steun - 1.5, 0, 100);
+  r.uit = [{ tekst: z.tekst, goed, st, m: G.maand, gevolg }, ...r.uit].slice(0, 5); const t = `“${z.tekst}” ${ja.length} voor, ${nee.length} tegen. ${gevolg}`; meld(G, `${r.naam}: ${goed ? 'aangenomen' : 'verworpen'}`, t, 'diplomatie', [z.van, z.over].filter(Boolean), 5); for (const l of r.leden) verslag(G, l, `${r.naam} heeft gestemd. ${t}`, goed ? 'goed' : 'info');
+}
+function tik(G, W) {
+  for (const r of [...lijst(G)]) {
+    r.leden = r.leden.filter(l => bestaat(G, l)); r.uitn = r.uitn.filter(l => bestaat(G, l)); if (!r.leden.length) { G.raden = G.raden.filter(x => x !== r); continue; } if (!r.leden.includes(r.van)) r.van = r.leden[0];
+    for (const l of [...r.uitn]) if (!spelerVan(G, l)) { r.uitn = r.uitn.filter(x => x !== l); const x = E.rel(G, l, r.van), ja = !E.oorlogTussen(G, l, r.van) && kans(klem(.5 + x / 110, .04, .95)); if (ja) { r.leden.push(l); E.relErbij(G, l, r.van, 4); } verslag(G, r.van, `${Het(l)} ${ja ? `${E.ww(l, 'treedt', 'treden')} toe tot` : `${E.ww(l, 'weigert', 'weigeren')} een stoel in`} ${r.naam}.`, ja ? 'goed' : 'slecht'); }
+    if (r.zit) { besluit(G, r, W); continue; }
+    if (r.leden.length > 2 && r.rust <= G.maand && G.maand - r.m > 3 && kans(.1)) { const l = kies(r.leden.filter(l => !spelerVan(G, l)).concat([null])); if (!l) continue; const v = E.buren(l).filter(k => bestaat(G, k) && !r.leden.includes(k) && E.rel(G, l, k) < -20)[0], w = G.oorlogen[0]; r.nieuw = [l, v ? `Leg sancties op aan ${het(v)}` : w ? `Eis een wapenstilstand tussen ${het(w.a)} en ${het(w.b)}` : 'Open onze markten voor elkaar met een handelsakkoord']; }
+  }
+  for (const r of lijst(G)) if (r.nieuw) { const [l, t] = r.nieuw; delete r.nieuw; G.maand++; open(G, r, l, t); G.maand--; }
+}
+// Een toespraak in de zaal. De AI beslist wie erdoor geraakt wordt, anders telt wat je schrijft.
+const schuif = (z, l, n, zin) => { z.schuif[l] = klem((z.schuif[l] || 0) + klem(n, -30, 30), -60, 60); if (zin) z.woord.push({ land: l, tekst: String(zin).slice(0, 160) }); };
+const zicht = (G, s) => ({ raden: lijst(G).filter(r => r.leden.includes(s.land) || r.uitn.includes(s.land)).map(r => ({ id: r.id, naam: r.naam, doel: r.doel, van: r.van, leden: r.leden, uitn: r.uitn, gevraagd: r.uitn.includes(s.land), rust: r.rust, uit: r.uit, zit: r.zit && r.leden.includes(s.land) ? { tekst: r.zit.tekst, van: r.zit.van, mijn: r.zit.stem[s.land] || null, sprak: !!r.zit.sprak?.[s.land], woord: r.zit.woord.slice(-12), n: r.leden.filter(l => l !== s.land && !spelerVan(G, l)).map(l => { const n = neiging(G, r, l); return { land: l, n: n > 22 ? 'voor' : n < -22 ? 'tegen' : 'twijfelt' }; }) } : null })) });
+module.exports = { doe, tik, zicht, neiging, schuif, landenIn, mijnRaad };

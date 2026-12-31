@@ -16,6 +16,15 @@ Grote dingen vragen opbouw, en de server dwingt dat af:
 - **Uitvindingen** duren negen maanden tot drie jaar.
 - **Grote landen** geven zich pas over na meerdere doorbraken.
 
+## Je kapitool
+
+Je loopt zelf rond als leider, met een klik of met de pijltjes, door deuren en in liften. Een bevel geef je aan iemand: loop naar een minister, of ga aan je eigen bureau zitten.
+
+- **Gevolgen zie je aan het gebouw:** betogers, barricades, zandzakken, bouwkranen, een lege straat of een gouden koepel. In de Inkomhal staat wat je ziet en waarom.
+- **Staatsbezoek:** nodig een speler of een AI-land uit, of ga zelf. Vrienden zie je live rondlopen en praten.
+- **Raadsgebouw:** elk land kan er een raad oprichten en bijeenroepen. Wat wordt goedgekeurd, wordt uitgevoerd.
+- **Staatsinstelling:** parlement, volkscongres, grote raad, kroonraad of krijgsraad, met twaalf zetels, wetten, moties en verkiezingen om de zes maanden.
+
 ## Oorlog per provincie
 
 De kaart telt ruim 1400 provincies. In een oorlog zie je waar er gevochten wordt en hoe ver elke aanval staat, van 0 tot 100%. Bij 100% wisselt de provincie van eigenaar.
@@ -35,6 +44,8 @@ Je maakt er vijf in je eigen land (bij Binnenlandse Zaken) en één in elk ander
 - Vanaf de derde maand geef je opdrachten: "Doe iets als …". Zonder functie kan je karakter luisteren, roddelen en netwerken. Als minister kan het echt ingrijpen: troepen verplaatsen, akkoorden opzeggen, aan de begroting draaien of dossiers doorspelen, afhankelijk van de dienst.
 - Is het land van een speler, dan schrijf je ook zelf het advies dat die speler te lezen krijgt, en bepaal je hoe je karakter zich in gesprekken gedraagt.
 - Opdrachten voor karakters tellen niet mee bij je vijf bevelen: één per karakter, hoogstens vier per maand.
+- Een karakter kan een zetel winnen in de staatsinstelling, stemmen over wetten, moties indienen en minister worden. Bevelen die op het bureau van jouw infiltrant komen, kan je laten uitvoeren, laten liggen of laten verdraaien.
+- Je kan ook zelf vermomd rondlopen in dat kapitool en gesprekken afluisteren.
 - Hoe brutaler je bent, hoe meer argwaan. Een spion laat sporen na en kan ontmaskerd worden. Oorlog verklaren of kernwapens inzetten kan een karakter nooit.
 
 ## Muziek
