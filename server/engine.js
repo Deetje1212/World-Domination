@@ -225,6 +225,7 @@ function beantwoord(G, vid, ja) {
 function voerUit(G, van, a0, W) {
   if (!bestaat(G, van)) return false;
   const a = valideer(G, van, a0); if (a.fout) { verslag(G, van, `Bevel mislukt: ${a.fout}`, 'slecht'); return false; }
+  require('./beloften').daad(G, van, a);
   const c = G.landen[van], d = a.doel, D = d && G.landen[d], A = Het(van), b = d && het(d);
   const wekBond = (g, tekst, wie = d) => { for (const k in G.landen) if (k !== van && k !== wie && bestaat(G, k) && bond(G, k, wie)) W.push({ van, naar: k, gewicht: g * (macht(G, k) > 60 ? 1 : 0.6), tekst, over: wie, mil: true }); };
   switch (a.t) {

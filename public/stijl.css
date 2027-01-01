@@ -141,7 +141,7 @@ dialog{background:var(--diep);color:var(--tekst);border:0;border-top:5px solid v
   .kamerlabel{font-size:15px;padding:1px 0}.kamerlabel span{padding:2px 5px 1px}
   #kaartknoppen input{width:130px}
   #muziek,.start #muziek{left:auto;right:10px;bottom:auto;top:calc(var(--boven,0px) + 10px)}.start #muziek{top:10px}#muziek input{width:80px}#kaartknoppen{top:54px}#kaartknoppen .knop{padding:6px 9px 4px;font-size:15px}
-  .kamerlabel{max-width:none}#loopnaar{flex:1 0 100%;font-size:15px}#spraak{width:92vw;bottom:auto;top:calc(var(--boven,0px) + 52px)}#spreek{font-size:18px}
+  .kamerlabel{max-width:none}#loopnaar{flex:1 0 100%;font-size:15px}#spraak{width:92vw;bottom:auto;top:calc(var(--boven,0px) + 52px)}#spreek{font-size:18px}#paneel:not([hidden])~#spraak{display:none}.ballon{max-width:190px;font-size:13px}
   #meldingen{left:4vw;bottom:auto;z-index:8;top:calc(var(--boven,0px) + 10px)}
 }
 @media (prefers-reduced-motion:reduce){.pers b{animation:none;width:100%}}

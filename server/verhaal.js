@@ -129,7 +129,7 @@ function ambities(G) {
 }
 const tikVroeg = (G, W) => tijdlijn(G, W);
 function tikLaat(G, W, punten) {
-  require('./instellingen').tik(G, W, punten); require('./raden').tik(G, W); require('./post').tik(G);   require('./karakters').tik(G, W, punten);
+  require('./instellingen').tik(G, W, punten); require('./beloften').tik(G); require('./raden').tik(G, W); require('./post').tik(G);   require('./karakters').tik(G, W, punten);
   for (const k in G.landen) if (bestaat(G, k) && (G.landen[k].atoom || G.landen[k].kern)) E.atoomTik(G, W, k); crisisTik(G); raadTik(G, W);
   for (const s of S(G)) {
     koersTik(G, s); molTik(G, W, s); if (s.gast && s.gast.m < G.maand) { verslag(G, s.land, `${s.gast.naam}, ${s.gast.rol}, is vertrokken. ${s.gast.beurten ? 'Het gesprek bleef onaf.' : 'Niemand kwam hem halen.'}`, 'slecht'); s.gast = null; } if (!s.gast && kans(0.42)) { nieuweGast(G, s); s.gast.m = G.maand + 1; }

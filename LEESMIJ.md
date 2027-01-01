@@ -22,7 +22,7 @@ Je loopt zelf rond als leider, met een klik of met de pijltjes, door deuren en i
 
 - **Gevolgen zie je aan het gebouw:** betogers, barricades, zandzakken, bouwkranen, een lege straat of een gouden koepel. In de Inkomhal staat wat je ziet en waarom.
 - **Staatsbezoek:** nodig een speler of een AI-land uit, of ga zelf. Vrienden zie je live rondlopen en praten.
-- **Raadsgebouw:** elk land kan er een raad oprichten en bijeenroepen. Wat wordt goedgekeurd, wordt uitgevoerd.
+- **Raadsgebouw:** elk land kan er een raad oprichten en bijeenroepen. Wat wordt goedgekeurd, wordt uitgevoerd. AI-landen kiezen zelf of ze meedoen, soms op een voorwaarde. In de zaal lopen alle leiders rond: praat apart, ga samen aan tafel, en let op wat je belooft.
 - **Staatsinstelling:** parlement, volkscongres, grote raad, kroonraad of krijgsraad, met twaalf zetels, wetten, moties en verkiezingen om de zes maanden.
 
 ## De computer
