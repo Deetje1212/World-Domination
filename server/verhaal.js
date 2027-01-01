@@ -42,7 +42,7 @@ function beschuldig(G, s, post) {
   c.steun = klem(c.steun - 5, 0, 100); c.stab = klem(c.stab - 3, 0, 100); for (const p in c.ministers) if (p !== post) { c.ministers[p].trouw = klem(c.ministers[p].trouw - 8, 0, 100); c.ministers[p].herinner.push(`${m.naam} werd vals beschuldigd`); } meld(G, `Heksenjacht in ${naam(s.land)}`, `${m.naam} vertrekt na een beschuldiging waarvoor geen bewijs bleek te zijn.`, 'politiek', [s.land], 4); return { tekst: `${m.naam} was onschuldig. De rest van je kabinet heeft het onthouden.` };
 }
 function vervang(G, s, post) {
-  const c = G.landen[s.land], oud = c.ministers[post], n = E.maakMinister(s.land, post); c.ministers[post] = n; for (const [p, w] of Object.entries(oud.band || {})) { const x = c.ministers[p]; if (!x) continue; delete x.band[post]; if (w === 'vriend') { x.trouw = klem(x.trouw - 12, 0, 100); x.herinner.push(`mijn vriend ${oud.naam} werd buitengezet`); } else { x.trouw = klem(x.trouw + 6, 0, 100); x.herinner.push(`${oud.naam} is eindelijk weg`); } }
+  const c = G.landen[s.land], oud = c.ministers[post], n = E.maakMinister(s.land, post); n.naam = E.vrijeNaam(G, s.land); c.ministers[post] = n; for (const [p, w] of Object.entries(oud.band || {})) { const x = c.ministers[p]; if (!x) continue; delete x.band[post]; if (w === 'vriend') { x.trouw = klem(x.trouw - 12, 0, 100); x.herinner.push(`mijn vriend ${oud.naam} werd buitengezet`); } else { x.trouw = klem(x.trouw + 6, 0, 100); x.herinner.push(`${oud.naam} is eindelijk weg`); } }
   E.band(c, post, kies(Object.keys(c.ministers).filter(p => p !== post)), kies(['vriend', 'rivaal'])); delete s.advies[post]; delete s.doorzocht[post]; if (s.mol?.post === post) { s.mol = null; s.aanwijzingen = []; } return n;
 }
 
@@ -129,7 +129,7 @@ function ambities(G) {
 }
 const tikVroeg = (G, W) => tijdlijn(G, W);
 function tikLaat(G, W, punten) {
-  require('./instellingen').tik(G, W, punten); require('./raden').tik(G, W);   require('./karakters').tik(G, W, punten);
+  require('./instellingen').tik(G, W, punten); require('./raden').tik(G, W); require('./post').tik(G);   require('./karakters').tik(G, W, punten);
   for (const k in G.landen) if (bestaat(G, k) && (G.landen[k].atoom || G.landen[k].kern)) E.atoomTik(G, W, k); crisisTik(G); raadTik(G, W);
   for (const s of S(G)) {
     koersTik(G, s); molTik(G, W, s); if (s.gast && s.gast.m < G.maand) { verslag(G, s.land, `${s.gast.naam}, ${s.gast.rol}, is vertrokken. ${s.gast.beurten ? 'Het gesprek bleef onaf.' : 'Niemand kwam hem halen.'}`, 'slecht'); s.gast = null; } if (!s.gast && kans(0.42)) { nieuweGast(G, s); s.gast.m = G.maand + 1; }

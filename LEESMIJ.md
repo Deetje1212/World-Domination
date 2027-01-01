@@ -25,6 +25,14 @@ Je loopt zelf rond als leider, met een klik of met de pijltjes, door deuren en i
 - **Raadsgebouw:** elk land kan er een raad oprichten en bijeenroepen. Wat wordt goedgekeurd, wordt uitgevoerd.
 - **Staatsinstelling:** parlement, volkscongres, grote raad, kroonraad of krijgsraad, met twaalf zetels, wetten, moties en verkiezingen om de zes maanden.
 
+## De computer
+
+Op het bureau in je kabinet staat een computer (of een telegraaf, in oudere tijden). Daarmee schrijf je naar leiders, ministers, burgemeesters en andere figuren in elk land. Spelers antwoorden zelf, de rest via de AI.
+
+- Win het vertrouwen van een minister in een ander land en hij kan in het geheim voor jou gaan werken.
+- Bij **Toezicht** zie je met wie je eigen ministers schrijven, en kan je berichten laten openen.
+- Verder: adresboek, bronnen, geheime kas, archief (met lekken naar de pers) en kladblok.
+
 ## Oorlog per provincie
 
 De kaart telt ruim 1400 provincies. In een oorlog zie je waar er gevochten wordt en hoe ver elke aanval staat, van 0 tot 100%. Bij 100% wisselt de provincie van eigenaar.

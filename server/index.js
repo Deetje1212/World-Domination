@@ -2,7 +2,7 @@ const path = require('path'), fs = require('fs'), http = require('http'), crypto
 // .env inlezen als die er is (lokaal spelen); op Render staan de sleutels bij Environment.
 try { for (const r of fs.readFileSync(path.join(__dirname, '..', '.env'), 'utf8').split(/\r?\n/)) { const m = r.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/i); if (m && m[2] && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, ''); } } catch {}
 const express = require('express'), { Server } = require('socket.io');
-const E = require('./engine'), AI = require('./ai'), Beurt = require('./beurt'), V = require('./verhaal'), KR = require('./karakters'), I = require('./instellingen'), R = require('./raden'), H = require('./huis'), { LANDEN } = require('./data');
+const E = require('./engine'), AI = require('./ai'), Beurt = require('./beurt'), V = require('./verhaal'), KR = require('./karakters'), I = require('./instellingen'), R = require('./raden'), H = require('./huis'), P = require('./post'), { LANDEN } = require('./data');
 
 const app = express(), server = http.createServer(app), io = new Server(server, { maxHttpBufferSize: 3e6, perMessageDeflate: { threshold: 2048 } });
 app.disable('x-powered-by'); app.use(require('compression')());
@@ -17,7 +17,7 @@ const ADMIN = process.env.ADMIN_WACHTWOORD || crypto.randomBytes(4).toString('he
 const bronGeheim = process.env.OPSLAG_GEHEIM || process.env.ADMIN_WACHTWOORD || Object.entries(process.env).filter(([k]) => /^(GEMINI|GROQ)_/.test(k) && !/MODELS|URL/.test(k)).sort().map(x => x[1]).join('|'); const geheim = crypto.createHash('sha256').update(bronGeheim || crypto.randomBytes(32)).digest();
 const pak = G => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', geheim, iv); const d = Buffer.concat([c.update(zlib.gzipSync(JSON.stringify(G))), c.final()]); return Buffer.concat([iv, c.getAuthTag(), d]).toString('base64'); };
 const uitpak = s => { const b = Buffer.from(s, 'base64'), c = crypto.createDecipheriv('aes-256-gcm', geheim, b.subarray(0, 12)); c.setAuthTag(b.subarray(12, 28)); return JSON.parse(zlib.gunzipSync(Buffer.concat([c.update(b.subarray(28)), c.final()]), { maxOutputLength: 2e7 })); };
-function laadIn(G) { if (G.v !== 3) throw new Error('oude versie'); for (const s of Object.values(G.spelers)) s.online = false; if (G.fase === 'verwerken') G.fase = 'bezig'; G.deadline = null; G.raden ??= []; G.bezoeken ??= []; for (const s of Object.values(G.spelers)) if (s.land) I.zorg(G, s.land); spellen.set(G.code, G); return G; }
+function laadIn(G) { if (G.v !== 3) throw new Error('oude versie'); for (const s of Object.values(G.spelers)) s.online = false; if (G.fase === 'verwerken') G.fase = 'bezig'; G.deadline = null; G.raden ??= []; G.bezoeken ??= []; for (const b of Object.values(G.banden || {})) delete b.typt; for (const s of Object.values(G.spelers)) if (s.land) I.zorg(G, s.land); spellen.set(G.code, G); return G; }
 function bewaar(G) { try { fs.mkdirSync(MAP, { recursive: true }); fs.writeFile(path.join(MAP, G.code + '.sav'), pak(G), () => {}); } catch {} }
 try { for (const f of fs.readdirSync(MAP)) if (f.endsWith('.sav') && f !== 'instellingen.sav' && Date.now() - fs.statSync(path.join(MAP, f)).mtimeMs < 14 * 864e5) try { laadIn(uitpak(fs.readFileSync(path.join(MAP, f), 'utf8'))); } catch {} } catch {}
 
@@ -32,6 +32,7 @@ const stuur = (G, pid) => io.to(kamer(G, pid)).emit('staat', E.metTijd(G, () => 
 const stuurAlle = G => { for (const p in G.spelers) if (G.spelers[p].online) stuur(G, p); };
 const stuurBackup = G => io.to(G.code).emit('backup', { code: G.code, maand: G.maand, stempel: G.stempel, data: pak(G) });
 const schoon = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, n);
+const brief = (s, n) => String(s ?? '').replace(/\r/g, '').replace(/[\u0000-\u0009\u000b-\u001f<>]/g, ' ').trim().slice(0, n);
 const zetKlok = G => { G.deadline = G.regels.klok && G.fase === 'bezig' ? Date.now() + G.regels.klok * 60000 : null; };
 
 async function draai(G) {
@@ -88,6 +89,10 @@ io.on('connection', sok => {
   stap('karmaak', (d, s) => KR.maak(G, s, { ...d, naam: schoon(d.naam, 40), wie: schoon(d.wie, 300), alias: schoon(d.alias, 40), dekking: schoon(d.dekking, 200) })); stap('karadvies', (d, s) => KR.advies(G, s, { id: d.id, tekst: schoon(d.tekst, 320) })); stap('karhouding', (d, s) => KR.instructie(G, s, { id: d.id, tekst: schoon(d.tekst, 240) })); stap('kardraag', (d, s) => KR.voordragen(G, s, { id: d.id, toespraak: schoon(d.toespraak, 400) })); stap('karbeslis', (d, s) => KR.beslis(G, s, d)); stap('karweg', (d, s) => KR.terug(G, s, d));
   stap('lijst', (d, s) => I.opLijst(G, s, { id: d.id, toespraak: schoon(d.toespraak, 400) })); stap('motie', (d, s) => I.motie(G, s, d)); stap('zetelstem', (d, s) => I.stem(G, s, d)); stap('trant', (d, s) => KR.trant(G, s, d)); stap('luister', (d, s) => H.luister(G, s, d));
   stap('raden', (d, s) => R.doe(G, s, { ...d, naam: schoon(d.naam, 50), doel: schoon(d.doel, 240), wie: schoon(d.wie, 300), tekst: schoon(d.tekst, 300) })); stap('bezoekvraag', (d, s) => H.vraag(G, s, d)); stap('bezoekantwoord', (d, s) => H.antwoord(G, s, d)); stap('naarhuis', (d, s) => H.naarHuis(G, s));
+  // ---------- de computer ----------
+  spel('mail', async (d, cb, s) => { const r = await Beurt.mail(G, s, { land: d.land, key: d.key, onderwerp: schoon(d.onderwerp, 80), tekst: brief(d.tekst, 900), geheim: d.geheim }); cb?.({ fout: r.fout, tekst: r.tekst }); stuurAlle(G); if (r.na) { const g = G; r.na.then(() => stuurAlle(g)); } });
+  spel('contacten', (d, cb, s) => cb?.(P.contacten(G, s, d.land))); spel('gelezen', (d, cb, s) => { const q = s.post?.[String(d.id)]; if (q?.n) { q.n = 0; stuur(G, pid); } }); op('klad', d => { const s = ik(); if (s) s.klad = brief(d.tekst, 6000); });
+  stap('betaal', (d, s) => P.betaal(G, s, d)); stap('werf', (d, s) => P.werf(G, s, d)); stap('brontrant', (d, s) => P.trant(G, s, d)); stap('postopen', (d, s) => P.open(G, s, d)); stap('confronteer', (d, s) => P.confronteer(G, s, d)); stap('lek', (d, s) => P.lek(G, s, d));
   // ---------- rondlopen: wie is waar? Dit wordt niet bewaard, enkel doorgegeven ----------
   op('huis', (d, cb) => { const s = ik(); if (!s?.land) return; const h = String(d.huis || ''), k = d.als && KR.zoek(G, s, d.als); let mag = false; if (h.startsWith('raad:')) { const r = h.slice(5); mag = r === 'wereld' || (G.raden || []).some(x => x.id === r && x.leden.includes(s.land)); } else mag = h === s.land || s.opbezoek?.land === h || (!!k && H.mag(G, k, h) && k.buiten !== G.maand); if (!mag) return fout(cb, 'Daar mag je niet binnen.'); ga(h, h !== s.land && k ? k : null); cb({ ik: plek.id, er: [...(huizen.get(sleutel(h)) || new Map()).values()].filter(x => x.id !== plek.id).map(openbaar), beeld: G.landen[h] ? H.beeld(G, h) : null }); });
   let laatstePos = 0; sok.on('pos', d => { const n = Date.now(); if (!plek || n - laatstePos < 70 || !d) return; laatstePos = n; const q = (x, a, b) => Math.max(a, Math.min(b, Math.round(+x || 0))); Object.assign(plek, { x: q(d.x, 0, 2000), y: q(d.y, 0, 500), v: q(d.v, 0, 3), r: d.r < 0 ? -1 : 1, l: d.l ? 1 : 0, k: String(d.k || '').slice(0, 8) }); sok.to(sleutel(plek.h)).volatile.emit('pos', { id: plek.id, x: plek.x, y: plek.y, v: plek.v, r: plek.r, l: plek.l }); });

@@ -1,7 +1,7 @@
 // Elke staatsvorm heeft een eigen instelling: een parlement, een volkscongres, een grote raad, een kroonraad of een krijgsraad.
 // Er zijn twaalf zetels. Om de zes maanden wordt de helft opnieuw verdeeld, en daar kan ook een karakter van een ander land tussen zitten.
 // In het beeld van de leider staat nooit wie bij wie hoort: elke zetel ziet er precies hetzelfde uit.
-const E = require('./engine'); const { naamPool } = require('./data'); const { klem, kans, kies, id, naam, het, Het, verslag, meld, bestaat, spelerVan, rnd } = E;
+const E = require('./engine'); const { klem, kans, kies, id, naam, het, Het, verslag, meld, bestaat, spelerVan, rnd } = E;
 const ZETELS = 12, TERMIJN = 6;
 const INST = {
   democratie: { naam: 'Parlement', lid: 'volksvertegenwoordiger', hoe: 'De kiezer beslist. Een sterke toespraak en bekendheid wegen het zwaarst.', keuze: 'verkiezingen', pop: .75, kunde: .15, rede: 'Schrijf een toespraak voor de kiezer', vrees: 0, val: null },
@@ -11,10 +11,9 @@ const INST = {
   junta: { naam: 'Krijgsraad', lid: 'lid van de krijgsraad', hoe: 'De officieren stemmen onder elkaar. Kunde weegt zwaar, en iemand die Defensie kent heeft een streepje voor.', keuze: 'stemming onder officieren', pop: .2, kunde: .7, rede: 'Schrijf een korte toespraak voor de officieren', vrees: 14, val: 'Drie kolonels staan voor je bureau, met een lijst van nieuwe ministers.' },
 };
 const van = c => INST[c.ideo]; const vanWie = k => k.van || k.echt || null;
-const lokaal = l => { const [v, a] = naamPool(l); return `${kies(v)} ${kies(a)}`; };
 const fractie = c => { let t = Math.random() * 100; for (const k in c.aanhang) { t -= c.aanhang[k]; if (t <= 0) return k; } return c.ideo; };
-const zetel = (G, l) => { const c = G.landen[l], f = fractie(c); return { n: lokaal(l), g: Math.floor(Math.random() * 1e6), f, tr: Math.round(klem((f === c.ideo ? 62 : 38) + (c.steun - 50) * .3 + rnd(-10, 10), 5, 95)) }; };
-function zorg(G, l) { const c = G.landen[l]; if (!c.inst) c.inst = { soort: c.ideo, volgende: G.maand + 3 + Math.floor(Math.random() * 3), stem: G.maand + 24, vz: 0, zetels: Array.from({ length: ZETELS }, () => zetel(G, l)), agenda: [], uit: [] }; const vz = c.inst.zetels.findIndex(z => z.f === c.ideo); if (vz > 0) c.inst.vz = vz; return c.inst; }
+const zetel = (G, l, extra) => { const c = G.landen[l], f = fractie(c); return { n: E.vrijeNaam(G, l, extra), g: Math.floor(Math.random() * 1e6), f, tr: Math.round(klem((f === c.ideo ? 62 : 38) + (c.steun - 50) * .3 + rnd(-10, 10), 5, 95)) }; };
+function zorg(G, l) { const c = G.landen[l]; if (!c.inst) c.inst = { soort: c.ideo, volgende: G.maand + 3 + Math.floor(Math.random() * 3), stem: G.maand + 24, vz: 0, zetels: Array.from({ length: ZETELS }, function () { const z = zetel(G, l, this); this.push(z.n); return z; }, []), agenda: [], uit: [] }; const vz = c.inst.zetels.findIndex(z => z.f === c.ideo); if (vz > 0) c.inst.vz = vz; return c.inst; }
 const karVan = (G, z) => z.k && G.karakters.find(k => k.id === z.k) || null;
 function ontzetel(G, k) { const I = G.landen[k.land]?.inst; if (I) for (let i = 0; i < I.zetels.length; i++) if (I.zetels[i].k === k.id) I.zetels[i] = zetel(G, k.land); delete k.zetel; delete k.lijst; }
 const plekVan = (G, k) => G.landen[k.land].inst?.zetels.findIndex(z => z.k === k.id) ?? -1;

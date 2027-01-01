@@ -98,6 +98,8 @@ function maakBank(iso) {
   const [v, a] = naamPool(iso);
   return { naam: `${kies(v)} ${kies(a)}`, stijl: kies(['havik', 'duif', 'voorzichtig']), onafh: 80, druk: 0, gezicht: Math.floor(rnd(1e6)), tekst: 'De rente blijft voorlopig waar ze is.' };
 }
+// Binnen één land heet niemand hetzelfde, anders haal je mensen door elkaar.
+function vrijeNaam(G, l, extra = []) { const c = G.landen[l], [v, a] = naamPool(l), weg = new Set([...extra, ...Object.values(c.ministers || {}).map(m => m.naam), c.bank?.naam, ...(c.inst?.zetels || []).map(z => z.n), ...G.karakters.filter(k => k.land === l).map(k => k.alias || k.naam), ...Object.values(G.mensen?.[l] || {}).map(m => m.naam)]); let n; for (let i = 0; i < 60; i++) { n = `${kies(v)} ${kies(a)}`; if (!weg.has(n)) return n; } return `${n}-${kies(a)}`; }
 function bemanKabinet(G, iso) {
   const c = G.landen[iso]; const gebruikt = new Set(); c.ministers = {};
   for (const p in POSTEN) { let m; do m = maakMinister(iso, p); while (gebruikt.has(m.naam)); gebruikt.add(m.naam); c.ministers[p] = m; }
@@ -135,7 +137,7 @@ function neemLand(G, speler, iso) {
   speler.stats = { deals: 0, geheim: 0, bekeerd: 0, verkiezing: G.maand + Math.round(rnd(14, 22)) }; speler.start = { bbp: bbpTotaal(G, iso), schuld: G.landen[iso].schuld, invloed: invloed(G, iso), maand: G.maand, gezag: vazallen(G, iso).length + bezittingen(G, iso).length };
   G.landen[iso].tekort = tekorten(G, iso); nieuwDoel(G, speler);
   bemanKabinet(G, iso); require('./instellingen').zorg(G, iso);
-  speler.opbezoek = null; speler.briefing = regelBriefing(G, iso); pasBriefingToe(G, speler, speler.briefing);
+  Object.assign(speler, { post: {}, archief: [], kasboek: [], klad: speler.klad || '' }); delete G.landen[iso].verkeer; speler.opbezoek = null; speler.briefing = regelBriefing(G, iso); pasBriefingToe(G, speler, speler.briefing);
 }
 
 // ---------- acties ----------
@@ -598,7 +600,7 @@ function zicht(G, pid) {
     nieuws: G.nieuws.slice(-60), krant: G.krant, gesch: G.geschiedenis.slice(-60),
     mij: c ? { land: iso, reg: c.reg, kas: c.kas, schuld: c.schuld, saldo: c.saldo ?? 0, bbp: c.bbp, bbpt: bbpTotaal(G, iso), pop: c.pop, stab: r1(c.stab), steun: r1(c.steun), infl: r1(c.infl), rente: c.rente, groei: r1(c.groei), leger: c.leger, vrij: c.leger - elders(G, iso), intel: Math.round(c.intel), contra: Math.round(c.contra), kern: c.kern, heer: c.heer, bel: c.bel, bud: c.bud,
       ministers: Object.fromEntries(Object.entries(c.ministers).map(([p, m]) => [p, { ...m, ken: undefined, kar: undefined, herinner: undefined, band: Object.entries(m.band || {}).map(([q, w]) => ({ met: c.ministers[q]?.naam, w })), trouw: m.trouw > 70 ? 'hoog' : m.trouw > 45 ? 'redelijk' : m.trouw > 28 ? 'laag' : 'kritiek', uitleg: KARAKTERS[m.karakter], advies: ik.advies[p] }])), bank: c.bank, projecten: c.projecten || [], uitvindingen: c.uitvindingen || [], ideo: c.ideo, aanhang: Object.fromEntries(Object.entries(c.aanhang).map(([k, v]) => [k, Math.round(v)])), tekort: c.tekort || [], leveranciers: Object.fromEntries((c.tekort || []).concat(['uranium']).map(x => [x, [...(TD.bronnen(G, x) || [])].filter(k => bestaat(G, k) && k !== iso).sort((p, q) => rel(G, iso, q) - rel(G, iso, p)).slice(0, 4)])), uranium: heeftStof(G, iso, 'uranium'), atoom: c.atoom ? { fase: c.atoom.fase, van: ATOOM.length, naam: ATOOM[c.atoom.fase][0] } : null, codes: c.codes || null,
-      casus: Object.entries(c.casus).map(([k, m]) => ({ op: k, m, klaar: m <= G.maand, sinds: c.casusm?.[k] ?? m - 3 })), netten: Object.entries(c.net).filter(([, x]) => x.n).map(([k, x]) => ({ land: k, n: x.n, t: NET[x.n] })), ...require('./verhaal').zicht(G, ik), ...require('./karakters').zicht(G, ik), ...require('./instellingen').zicht(G, ik), ...require('./raden').zicht(G, ik), ...require('./huis').zicht(G, ik), veroverd: GB.veroverd(G, iso), verloren_: GB.echte(iso).filter(p => G.prov[p]),
+      casus: Object.entries(c.casus).map(([k, m]) => ({ op: k, m, klaar: m <= G.maand, sinds: c.casusm?.[k] ?? m - 3 })), netten: Object.entries(c.net).filter(([, x]) => x.n).map(([k, x]) => ({ land: k, n: x.n, t: NET[x.n] })), ...require('./verhaal').zicht(G, ik), ...require('./karakters').zicht(G, ik), ...require('./instellingen').zicht(G, ik), ...require('./raden').zicht(G, ik), ...require('./huis').zicht(G, ik), ...require('./post').zicht(G, ik), veroverd: GB.veroverd(G, iso), verloren_: GB.echte(iso).filter(p => G.prov[p]),
       bevelen: ik.bevelen.map(b => ({ ...b, tekst: beschrijf(b) })), max: G.regels.bevelen || MAX_BEVELEN, klaar: ik.klaar, verslag: ik.verslag.slice(-40), dossier: ik.dossier, leest: !!ik.leest, doel: { t: DOELEN[ik.doel].t, b: typeof DOELEN[ik.doel].b === 'function' ? DOELEN[ik.doel].b(doelN(G, ik.doel)) : DOELEN[ik.doel].b, v: voortgang(G, ik), af: ik.behaald }, gesprek: ik.gesprek, verkiezing: c.ideo !== 'democratie' ? null : ik.stats.verkiezing,
       voorstellen: G.voorstellen.filter(v => v.naar === iso), uit: G.voorstellen.filter(v => v.van === iso),
       spionage: Object.values(G.spelers).filter(s => s.land && s.land !== iso && net(G, iso, s.land) >= 3).map(s => ({ land: s.land, bevelen: s.bevelen.map(beschrijf) })) } : null,
@@ -606,7 +608,7 @@ function zicht(G, pid) {
   };
 }
 
-module.exports = { valRegering, litteken, ww, GB, ruimOp, zetTijdperk, factieVan, tekorten, heeftStof, heeftAanleiding, atoomTik, startAtoom, net, betraptOp, geheimVondst, schuifIdeo, wisselIdeo, nieuwDoel, band, zoekLijst, bevrijd, kopieer, biedAan, verklaarOorlog, KEN, EFFNU, EIND, IDEO, T, TD, metTijd: TD.metTijd, vazallen, bezittingen, rnd, sl, schuifBegroting, bankActie, startProject, nieuwSpel, neemLand, valideer, voerUit, beschrijf, vecht, economie, bankBeslist, regelReactie, regelBriefing, pasBriefingToe, pasEffectToe, eigenzinnig, beantwoord, zicht, score, invloed, voortgang, maakMinister, maakBank,
+module.exports = { vrijeNaam, valRegering, litteken, ww, GB, ruimOp, zetTijdperk, factieVan, tekorten, heeftStof, heeftAanleiding, atoomTik, startAtoom, net, betraptOp, geheimVondst, schuifIdeo, wisselIdeo, nieuwDoel, band, zoekLijst, bevrijd, kopieer, biedAan, verklaarOorlog, KEN, EFFNU, EIND, IDEO, T, TD, metTijd: TD.metTijd, vazallen, bezittingen, rnd, sl, schuifBegroting, bankActie, startProject, nieuwSpel, neemLand, valideer, voerUit, beschrijf, vecht, economie, bankBeslist, regelReactie, regelBriefing, pasBriefingToe, pasEffectToe, eigenzinnig, beantwoord, zicht, score, invloed, voortgang, maakMinister, maakBank,
   rel, relErbij, bond, bestaat, macht, buren, inOorlog, oorlogTussen, kant, spelerVan, verslag, meld, onthoud, datum, naam, het, Het, geld, getal, zoekLand, klem, kans, kies, id, zoekIndex, POSTEN, KARAKTERS, SABOTAGE, DOELEN, MAX_BEVELEN, netjesEffect };
 
 GB.met(module.exports);

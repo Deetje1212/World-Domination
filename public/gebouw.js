@@ -244,13 +244,15 @@
   // ---------- levende laag ----------
   const druppels = Array.from({ length: 300 }, () => [Math.random() * W, Math.random() * STRAAT, 3 + Math.random() * 4]);
   const gloed = (x, y, r, [a, b, d], o) => { const G = g.createRadialGradient(x, y, 1, x, y, r); G.addColorStop(0, `rgba(${a},${b},${d},${o})`); G.addColorStop(.5, `rgba(${a},${b},${d},${o * .35})`); G.addColorStop(1, `rgba(${a},${b},${d},0)`); g.fillStyle = G; g.fillRect(x - r, y - r, r * 2, r * 2); };
-  let wereldmini = null;
+  let wereldmini = null, post_ = 0;
   function teken(dt) {
     c = g; g.globalCompositeOperation = 'source-over'; g.drawImage(vast, 0, 0); const al = staat.oorlog || staat.spanning > 70; const K = KAMERS; achter();
     // vlag
     const vx = KX + 261; for (let i = 0; i < 18; i++) R(vx + i, 0 + Math.sin(t * 4 + i * .5) * 1.4, 1, 9, i % 9 < 4 ? staat.kleur : tint(staat.kleur, .84));
     // kabinet: vlag
     R(K.kabinet.x + K.kabinet.w - 24, K.kabinet.y + 19, 7, 18, staat.kleur); R(K.kabinet.x + K.kabinet.w - 24, K.kabinet.y + 19, 2, 18, tint(staat.kleur, .7));
+    // kabinet: de computer op het bureau, of een telegraaf
+    { const x = K.kabinet.x + 99, y = K.kabinet.y + K.kabinet.h - 22, knip = post_ && Math.sin(t * 5) > 0; if (oud) { R(x, y - 4, 11, 4, '#6b4a2a'); R(x + 1, y - 6, 4, 2, '#c9a24b'); R(x + 6, y - 7, 4, 3, '#a98443'); R(x + 10, y - 3, 7, 2, '#ded6c0'); if (knip) R(x + 2, y - 8, 2, 2, '#ffd98a'); } else { const k = eeuw === 'heden'; R(x, y - 12, 13, 10, k ? '#c9c4b2' : '#8c8674'); R(x + 1, y - 11, 11, 7, knip ? '#ffd98a' : k ? '#3f93b0' : '#1f6b3f'); R(x + 2, y - 10, 6, 1, k ? '#cfeaf2' : '#9df0b4'); R(x + 2, y - 8, 8, 1, k ? '#8fc6d6' : '#62b17c'); R(x + 2, y - 6, 4, 1, k ? '#8fc6d6' : '#62b17c'); R(x + 4, y - 2, 5, 2, '#77725f'); } }
     // defensie: radar
     { const x = K.def.x + 19, y = K.def.y + 10; if (oud) for (let i = 0; i < 6; i++) { const px = x + 6 + i * 10, py = y + 4 + (i * 7 % 17); R(px, py, 1, 6, '#3a2a1c'); R(px + 1, py, 4, 3, i % 2 ? '#a02f2a' : '#2d4a66'); } else R(x + 1 + (t * 9 % 62), y, 1, 28, '#3f8f68'); if (!oud) for (let i = 0; i < 5; i++) if ((t * 9 % 62) > (i * 13 + 5)) R(x + 6 + i * 12, y + 5 + (i * 11 % 20), 2, 2, al && i % 2 ? '#ff5a42' : '#7be0a0'); const p = al && Math.floor(t * 2) % 2; R(K.def.x + 95, K.def.y + 12, 22, 14, p ? '#7a1d16' : '#1d2a26'); R(K.def.x + 98, K.def.y + 17, 16 * staat.spanning / 100, 4, p ? '#ffb09a' : '#d2693a'); }
     // financiën: beursbord
@@ -314,7 +316,7 @@
   addEventListener('resize', maat);
   const api = window.Gebouw = {
     ...loopApi, KAMERS, opKamer: null, opBuiten: null, start() { bouw(); bevolk(); maat(); requestAnimationFrame(lus); },
-    zet(o) { Object.assign(staat, o); }, bevolk, tijd(e) { if (e === eeuw) return; eeuw = e; oud = e === 'ww1' || e === 'ww2'; bouw(); }, kabinet(n) { KAMERS.kabinet.n = n; knop.kabinet.querySelector('span').textContent = n; }, ideo(i, naam) { if (naam) { KAMERS.staat.n = naam; knop.staat.querySelector('span').textContent = naam; } if (i === ideo || !i) return; ideo = i; bouw(); }, ziet(l) { Z = Object.fromEntries((l || []).map(z => [z.id, z])); }, zaal(o) { Object.assign(zaal, o); },
+    zet(o) { Object.assign(staat, o); }, post(n) { post_ = n; }, bevolk, tijd(e) { if (e === eeuw) return; eeuw = e; oud = e === 'ww1' || e === 'ww2'; bouw(); }, kabinet(n) { KAMERS.kabinet.n = n; knop.kabinet.querySelector('span').textContent = n; }, ideo(i, naam) { if (naam) { KAMERS.staat.n = naam; knop.staat.querySelector('span').textContent = naam; } if (i === ideo || !i) return; ideo = i; bouw(); }, ziet(l) { Z = Object.fromEntries((l || []).map(z => [z.id, z])); }, zaal(o) { Object.assign(zaal, o); },
     gast(z) { const i = mensen.findIndex(p => p.gast); if (i >= 0) mensen.splice(i, 1); if (z) nm('hal', 206, { ...uiterlijk(z), pak: '#6b2f4a', hoed: true, wacht: 1, gast: 1, diep: 5, r: -1 }); }, focus(k, v, direct) { actief = k; if (v) vrij = v; mik(direct); labels.classList.toggle('dicht', !!k); }, pauze(x) { stil = x; },
     teller(k, n) { const i = knop[k].querySelector('i'); i.hidden = !n; i.textContent = n || ''; }, mini(cvs) { wereldmini = cvs; },
   };
